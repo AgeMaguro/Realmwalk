@@ -1,0 +1,29 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-09T07:07:50Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 151627203,
+  "lat": 36.5245064,
+  "lon": -91.5381967,
+  "tags": {
+    "ele": "161",
+    "gnis:feature_id": "735881",
+    "name": "Thayer",
+    "place": "village",
+    "population": "2173",
+    "population:date": "2006",
+    "source:population": "US Census",
+    "wikidata": "Q953605",
+    "wikipedia": "en:Thayer, Missouri"
+  }
+}
+
+  ]
+}
