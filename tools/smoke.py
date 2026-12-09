@@ -20,14 +20,15 @@ def handle(route):
     elif RECORD:
         queries[h] = q
         try:
-            r = route.fetch(timeout=90000)
+            r = route.fetch(timeout=120000)
+            print('fetched', h, r.status, len(r.body()), 'bytes', flush=True)
             if r.ok:
                 fx.mkdir(parents=True, exist_ok=True); f.write_text(r.text())
                 route.fulfill(response=r, headers={**r.headers, 'Access-Control-Allow-Origin': '*'})
             else:
                 missing.append(h); route.fulfill(response=r)
         except Exception as e:
-            missing.append(h); route.abort()
+            print('fetch failed', h, e, flush=True); missing.append(h); route.abort()
     else:
         queries[h] = q; missing.append(h)
         route.fulfill(status=200, content_type='application/json', body='{"elements":[]}', headers={'Access-Control-Allow-Origin': '*'})
@@ -39,7 +40,9 @@ with sync_playwright() as p:
     pg.route('https://overpass-api.de/**', handle); pg.route('https://overpass.kumi.systems/**', handle)
     pg.goto((root / 'Realmwalk.html').as_uri()); pg.wait_for_timeout(500)
     pg.screenshot(path=str(shots / '1-title.png'))
-    pg.click('#btnNew'); pg.click('#btnThayer'); pg.wait_for_timeout(1500 * WAIT * 4 if RECORD else 1500)
+    pg.click('#btnNew'); pg.click('#btnThayer')
+    try: pg.wait_for_selector('#cityList .row, #cityList .err', timeout=150000 if RECORD else 3000)
+    except Exception as e: print('no search result:', e)
     pg.screenshot(path=str(shots / '2-start.png'))
     rows = pg.query_selector_all('#cityList .row')
     print('search rows:', len(rows))
