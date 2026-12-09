@@ -22,7 +22,11 @@ def handle(route):
         try:
             r = route.fetch(timeout=120000)
             print('fetched', h, r.status, len(r.body()), 'bytes', flush=True)
-            if r.ok:
+            good = r.ok
+            try:
+                j = json.loads(r.text()); good = good and not ('error' in (j.get('remark') or '') or 'timed out' in (j.get('remark') or ''))
+            except Exception: good = False
+            if good:
                 fx.mkdir(parents=True, exist_ok=True); f.write_text(r.text())
                 route.fulfill(response=r, headers={**r.headers, 'Access-Control-Allow-Origin': '*'})
             else:

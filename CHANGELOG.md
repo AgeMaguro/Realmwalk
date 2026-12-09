@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2 (2026-12-09)
+- Small towns without a mapped residential area now count as safe town near their centre (Thayer started as "Wilds").
+- A busy map server's error pages are retried instead of leaving a blank patch of map.
+
 ## 1.0.1 (2026-12-09): first prototype, the world
 - Title screen, choose a starting town (Thayer quick pick, or search any town on OpenStreetMap).
 - Character creation: 9 races; classes limited to the trainers found near the starting town (Fighter always).

@@ -34,7 +34,13 @@ async function overpass(query) {
       const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: ctl.signal,
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
       clearTimeout(t);
-      if (r.ok) return await r.json();
+      if (r.ok) {
+        // a busy server can answer 200 with an HTML error page or a JSON "remark" instead of data
+        const txt = await r.text(); let j = null;
+        try { j = JSON.parse(txt); } catch (e) {}
+        if (j && !(j.remark && /error|timed out|rate_limited|out of memory/i.test(j.remark))) return j;
+        lastErr = new Error('Map server is busy'); await new Promise(z => setTimeout(z, 2000 * (attempt + 1))); continue;
+      }
       lastErr = new Error('Map server said ' + r.status);
       if (r.status === 429 || r.status >= 500) await new Promise(z => setTimeout(z, 1500 * (attempt + 1)));
     } catch (e) { lastErr = e; await new Promise(z => setTimeout(z, 800)); }
@@ -259,6 +265,7 @@ function distToLine(x, y, p) {
   }
   return best;
 }
+const TOWN_RADIUS = { city: 3000, town: 1200, village: 500 };
 const AREA_PRIORITY = { water: 6, town: 5, grave: 4, quarry: 4, wetland: 3, rock: 3, forest: 2, park: 1, farm: 1 };
 function terrainAt(lat, lon) {
   const [x, y] = toXY(lat, lon);
@@ -277,6 +284,13 @@ function terrainAt(lat, lon) {
     if (distToLine(x, y, l.pts) < 35) { nearRoad = true; break; }
   }
   if (best === 'park') best = nearRoad ? 'road' : 'forest';
+  // many small towns have no residential outline in OpenStreetMap: count the ground near the town's centre as town
+  if (best !== 'town' && best !== 'water') {
+    for (const c of CHUNKS.values()) if (c.state === 'ok') for (const t of c.towns) {
+      const r = TOWN_RADIUS[t.place] || 0;
+      if (r && Math.abs(t.x - x) < r && Math.abs(t.y - y) < r && Math.hypot(t.x - x, t.y - y) < r) return 'town';
+    }
+  }
   if (best === 'town' || best === 'water' || best === 'grave' || best === 'quarry') return best;
   if (nearRoad) return 'road';
   return best || 'wilds';
