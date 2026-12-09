@@ -57,6 +57,7 @@ input { font: inherit; font-size: 16px; padding: 10px 12px; border: 2px solid va
 .hp i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#c14a3c, var(--red)); transition: width .3s; }
 .hp span { position: relative; display: block; text-align: center; font-size: 12px; line-height: 14px; color: #2a1a0c; }
 .net { position: absolute; z-index: 2; top: calc(max(8px, env(safe-area-inset-top)) + 96px); left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--paper2); padding: 4px 12px; border-radius: 20px; font-size: 13px; font-style: italic; }
+.net.bad { background: var(--red); font-style: normal; max-width: calc(100% - 24px); text-align: center; }
 .zoom { position: absolute; z-index: 2; right: 10px; bottom: 96px; display: grid; gap: 8px; }
 .zoom button { width: 48px; height: 48px; padding: 0; font-size: 24px; border-radius: 50%; }
 .stop { position: absolute; z-index: 2; left: 50%; bottom: 96px; transform: translateX(-50%); }
@@ -353,40 +354,65 @@ async function idbPut(k, v) {
 }
 
 // ---- Overpass requests (one at a time, with a fallback server) ----
+// In the Android app the request goes through Java (RealmApp.overpass): no web-page limits, and it sends a proper
+// app name, which the map server asks for. In a browser it uses fetch.
+const bridgeWaits = new Map(); let bridgeSeq = 0, netErr = '';
+const SKIP = new Error('skipped');
+window.__ovp = (id, status, text) => { const w = bridgeWaits.get(id); if (w) { bridgeWaits.delete(id); w(status, text); } };
+function post(url, query) {
+  if (window.RealmApp && RealmApp.overpass) {
+    return new Promise((res, rej) => {
+      const id = 'q' + (++bridgeSeq);
+      const t = setTimeout(() => { bridgeWaits.delete(id); rej(new Error('the map server took too long')); }, 95000);
+      bridgeWaits.set(id, (status, text) => { clearTimeout(t); status ? res({ status, text }) : rej(new Error(text || 'no connection')); });
+      RealmApp.overpass(id, url, query);
+    });
+  }
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000);
+  return fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: ctl.signal,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+    .then(async r => ({ status: r.status, text: await r.text() }))
+    .catch(e => { throw new Error(e.name === 'AbortError' ? 'the map server took too long' : (e.message || 'no connection')); })
+    .finally(() => clearTimeout(t));
+}
 async function overpass(query) {
   let lastErr;
   for (let attempt = 0; attempt < 4; attempt++) {
     const url = OVERPASS[attempt % OVERPASS.length];
     try {
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: ctl.signal,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-      clearTimeout(t);
-      if (r.ok) {
+      const r = await post(url, query);
+      if (r.status === 200) {
         // a busy server can answer 200 with an HTML error page or a JSON "remark" instead of data
-        const txt = await r.text(); let j = null;
-        try { j = JSON.parse(txt); } catch (e) {}
-        if (j && !(j.remark && /error|timed out|rate_limited|out of memory/i.test(j.remark))) return j;
-        lastErr = new Error('Map server is busy'); await new Promise(z => setTimeout(z, 2000 * (attempt + 1))); continue;
-      }
-      lastErr = new Error('Map server said ' + r.status);
-      if (r.status === 429 || r.status >= 500) await new Promise(z => setTimeout(z, 1500 * (attempt + 1)));
-    } catch (e) { lastErr = e; await new Promise(z => setTimeout(z, 800)); }
+        let j = null; try { j = JSON.parse(r.text); } catch (e) {}
+        if (j && !(j.remark && /error|timed out|rate_limited|out of memory/i.test(j.remark))) { netErr = ''; updateNetBadge(); return j; }
+        lastErr = new Error('the map server is busy');
+      } else lastErr = new Error('the map server answered ' + r.status);
+    } catch (e) { lastErr = e; }
+    netErr = lastErr.message; updateNetBadge();
+    await new Promise(z => setTimeout(z, 1500 * (attempt + 1)));
   }
-  throw lastErr || new Error('Map server unreachable');
+  throw lastErr || new Error('no connection');
 }
-function runQueued(fn) {
-  return new Promise((res, rej) => { netQueue.push({ fn, res, rej }); pump(); });
+// Queue of map requests. key = chunk key; chunks that scrolled far off screen are dropped before they are sent.
+let chunkWanted = () => true;
+function runQueued(fn, key) {
+  return new Promise((res, rej) => { netQueue.push({ fn, res, rej, key }); pump(); });
 }
 function pump() {
-  if (netBusy || !netQueue.length) return;
-  const job = netQueue.shift(); netBusy = 1; updateNetBadge();
+  if (netBusy) return;
+  let job;
+  while ((job = netQueue.shift()) && job.key && !chunkWanted(job.key)) job.rej(SKIP);
+  updateNetBadge();
+  if (!job) return;
+  netBusy = 1; updateNetBadge();
   job.fn().then(job.res, job.rej).finally(() => { netBusy = 0; updateNetBadge(); pump(); });
 }
 function updateNetBadge() {
   const b = $('#net'); if (!b) return;
   const n = netQueue.length + netBusy;
-  b.hidden = !n; b.textContent = n > 1 ? `Charting the land… (${n})` : 'Charting the land…';
+  b.hidden = !n && !netErr;
+  b.classList.toggle('bad', !!netErr);
+  b.textContent = netErr ? `Can't reach the map: ${netErr}.${n ? ' Retrying…' : ''}` : n > 1 ? `Charting the land… (${n})` : 'Charting the land…';
 }
 
 // ---- city search ----
@@ -553,11 +579,12 @@ async function ensureChunk(key) {
   try {
     let c = await idbGet(key);
     if (!c) {
-      c = await runQueued(() => overpass(chunkQuery(chunkBox(key))).then(digest));
+      c = await runQueued(() => overpass(chunkQuery(chunkBox(key))).then(digest), key);
       idbPut(key, c);
     }
     Object.assign(rec, hydrate(c));
   } catch (e) {
+    if (e === SKIP) { if (CHUNKS.get(key) === rec) CHUNKS.delete(key); return rec; }   // scrolled away before it was sent
     rec.state = 'err'; rec.err = String(e.message || e);
     setTimeout(() => { if (CHUNKS.get(key) === rec) CHUNKS.delete(key); }, 20000);   // retry later
   }
@@ -565,7 +592,8 @@ async function ensureChunk(key) {
   return rec;
 }
 // Loads the chunks covering a lat/lon box (nearest to the party first).
-function ensureBox(s, w, n, e, maxNew = 12) {
+function ensureBox(s, w, n, e, maxNew = 6) {
+  if (netQueue.length >= 6) return;        // don't pile up requests faster than the server answers
   const keys = [];
   for (let a = Math.floor(s / CH_LAT); a <= Math.floor(n / CH_LAT); a++)
     for (let b = Math.floor(w / CH_LON); b <= Math.floor(e / CH_LON); b++) keys.push(a + ':' + b);
@@ -906,6 +934,12 @@ function drawScale() {
   cx.font = "italic 12px Georgia, serif"; cx.textAlign = 'left'; cx.fillStyle = PAL.ink; cx.fillText(fmtDist(nice), x + 4, y - 9);
 }
 
+// A queued chunk is still worth fetching if it is near the screen or the party.
+chunkWanted = key => {
+  const [s, w, n, e] = chunkBox(key), [x, y] = toXY((s + n) / 2, (w + e) / 2), [px, py] = toXY(G.pos.lat, G.pos.lon);
+  const reach = Math.hypot(W, H) / 2 / Math.max(view.s, 0.02) + 4000;
+  return Math.hypot(x - view.x, y - view.y) < reach || Math.hypot(x - px, y - py) < 5000;
+};
 // Loads whatever chunks the screen shows, when not zoomed out too far.
 function loadVisible() {
   if (view.s < 0.02) return;
@@ -947,10 +981,10 @@ function tickTravel(dt) {
   const left = Math.hypot(tx - x, ty - y);
   const pace = PACE[here.biome] || 1;
   const step = Math.min(left, clamp(60 / view.s, 30, 2500) * pace * dt);
-  // wait at the edge of uncharted land until its map data arrives
+  // keep walking over uncharted land (the terrain stays what it was) and ask for its map data on the way
   const nx = x + (tx - x) / (left || 1) * step, ny = y + (ty - y) / (left || 1) * step;
-  const nll = toLL(nx, ny), ck = CHUNKS.get(chunkKey(nll.lat, nll.lon));
-  if (!ck || ck.state === 'loading') { ensureChunk(chunkKey(nll.lat, nll.lon)); return; }
+  const nll = toLL(nx, ny);
+  if (!CHUNKS.has(chunkKey(nll.lat, nll.lon))) ensureChunk(chunkKey(nll.lat, nll.lon));
   G.pos = nll; needDraw = true;
   stepAcc += step;
   if (stepAcc >= 100) {

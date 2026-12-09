@@ -32,10 +32,10 @@ function tickTravel(dt) {
   const left = Math.hypot(tx - x, ty - y);
   const pace = PACE[here.biome] || 1;
   const step = Math.min(left, clamp(60 / view.s, 30, 2500) * pace * dt);
-  // wait at the edge of uncharted land until its map data arrives
+  // keep walking over uncharted land (the terrain stays what it was) and ask for its map data on the way
   const nx = x + (tx - x) / (left || 1) * step, ny = y + (ty - y) / (left || 1) * step;
-  const nll = toLL(nx, ny), ck = CHUNKS.get(chunkKey(nll.lat, nll.lon));
-  if (!ck || ck.state === 'loading') { ensureChunk(chunkKey(nll.lat, nll.lon)); return; }
+  const nll = toLL(nx, ny);
+  if (!CHUNKS.has(chunkKey(nll.lat, nll.lon))) ensureChunk(chunkKey(nll.lat, nll.lon));
   G.pos = nll; needDraw = true;
   stepAcc += step;
   if (stepAcc >= 100) {

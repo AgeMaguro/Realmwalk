@@ -49,6 +49,7 @@ input { font: inherit; font-size: 16px; padding: 10px 12px; border: 2px solid va
 .hp i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#c14a3c, var(--red)); transition: width .3s; }
 .hp span { position: relative; display: block; text-align: center; font-size: 12px; line-height: 14px; color: #2a1a0c; }
 .net { position: absolute; z-index: 2; top: calc(max(8px, env(safe-area-inset-top)) + 96px); left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--paper2); padding: 4px 12px; border-radius: 20px; font-size: 13px; font-style: italic; }
+.net.bad { background: var(--red); font-style: normal; max-width: calc(100% - 24px); text-align: center; }
 .zoom { position: absolute; z-index: 2; right: 10px; bottom: 96px; display: grid; gap: 8px; }
 .zoom button { width: 48px; height: 48px; padding: 0; font-size: 24px; border-radius: 50%; }
 .stop { position: absolute; z-index: 2; left: 50%; bottom: 96px; transform: translateX(-50%); }

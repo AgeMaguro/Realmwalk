@@ -203,6 +203,12 @@ function drawScale() {
   cx.font = "italic 12px Georgia, serif"; cx.textAlign = 'left'; cx.fillStyle = PAL.ink; cx.fillText(fmtDist(nice), x + 4, y - 9);
 }
 
+// A queued chunk is still worth fetching if it is near the screen or the party.
+chunkWanted = key => {
+  const [s, w, n, e] = chunkBox(key), [x, y] = toXY((s + n) / 2, (w + e) / 2), [px, py] = toXY(G.pos.lat, G.pos.lon);
+  const reach = Math.hypot(W, H) / 2 / Math.max(view.s, 0.02) + 4000;
+  return Math.hypot(x - view.x, y - view.y) < reach || Math.hypot(x - px, y - py) < 5000;
+};
 // Loads whatever chunks the screen shows, when not zoomed out too far.
 function loadVisible() {
   if (view.s < 0.02) return;

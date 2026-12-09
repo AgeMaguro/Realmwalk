@@ -25,40 +25,65 @@ async function idbPut(k, v) {
 }
 
 // ---- Overpass requests (one at a time, with a fallback server) ----
+// In the Android app the request goes through Java (RealmApp.overpass): no web-page limits, and it sends a proper
+// app name, which the map server asks for. In a browser it uses fetch.
+const bridgeWaits = new Map(); let bridgeSeq = 0, netErr = '';
+const SKIP = new Error('skipped');
+window.__ovp = (id, status, text) => { const w = bridgeWaits.get(id); if (w) { bridgeWaits.delete(id); w(status, text); } };
+function post(url, query) {
+  if (window.RealmApp && RealmApp.overpass) {
+    return new Promise((res, rej) => {
+      const id = 'q' + (++bridgeSeq);
+      const t = setTimeout(() => { bridgeWaits.delete(id); rej(new Error('the map server took too long')); }, 95000);
+      bridgeWaits.set(id, (status, text) => { clearTimeout(t); status ? res({ status, text }) : rej(new Error(text || 'no connection')); });
+      RealmApp.overpass(id, url, query);
+    });
+  }
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000);
+  return fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: ctl.signal,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+    .then(async r => ({ status: r.status, text: await r.text() }))
+    .catch(e => { throw new Error(e.name === 'AbortError' ? 'the map server took too long' : (e.message || 'no connection')); })
+    .finally(() => clearTimeout(t));
+}
 async function overpass(query) {
   let lastErr;
   for (let attempt = 0; attempt < 4; attempt++) {
     const url = OVERPASS[attempt % OVERPASS.length];
     try {
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: ctl.signal,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-      clearTimeout(t);
-      if (r.ok) {
+      const r = await post(url, query);
+      if (r.status === 200) {
         // a busy server can answer 200 with an HTML error page or a JSON "remark" instead of data
-        const txt = await r.text(); let j = null;
-        try { j = JSON.parse(txt); } catch (e) {}
-        if (j && !(j.remark && /error|timed out|rate_limited|out of memory/i.test(j.remark))) return j;
-        lastErr = new Error('Map server is busy'); await new Promise(z => setTimeout(z, 2000 * (attempt + 1))); continue;
-      }
-      lastErr = new Error('Map server said ' + r.status);
-      if (r.status === 429 || r.status >= 500) await new Promise(z => setTimeout(z, 1500 * (attempt + 1)));
-    } catch (e) { lastErr = e; await new Promise(z => setTimeout(z, 800)); }
+        let j = null; try { j = JSON.parse(r.text); } catch (e) {}
+        if (j && !(j.remark && /error|timed out|rate_limited|out of memory/i.test(j.remark))) { netErr = ''; updateNetBadge(); return j; }
+        lastErr = new Error('the map server is busy');
+      } else lastErr = new Error('the map server answered ' + r.status);
+    } catch (e) { lastErr = e; }
+    netErr = lastErr.message; updateNetBadge();
+    await new Promise(z => setTimeout(z, 1500 * (attempt + 1)));
   }
-  throw lastErr || new Error('Map server unreachable');
+  throw lastErr || new Error('no connection');
 }
-function runQueued(fn) {
-  return new Promise((res, rej) => { netQueue.push({ fn, res, rej }); pump(); });
+// Queue of map requests. key = chunk key; chunks that scrolled far off screen are dropped before they are sent.
+let chunkWanted = () => true;
+function runQueued(fn, key) {
+  return new Promise((res, rej) => { netQueue.push({ fn, res, rej, key }); pump(); });
 }
 function pump() {
-  if (netBusy || !netQueue.length) return;
-  const job = netQueue.shift(); netBusy = 1; updateNetBadge();
+  if (netBusy) return;
+  let job;
+  while ((job = netQueue.shift()) && job.key && !chunkWanted(job.key)) job.rej(SKIP);
+  updateNetBadge();
+  if (!job) return;
+  netBusy = 1; updateNetBadge();
   job.fn().then(job.res, job.rej).finally(() => { netBusy = 0; updateNetBadge(); pump(); });
 }
 function updateNetBadge() {
   const b = $('#net'); if (!b) return;
   const n = netQueue.length + netBusy;
-  b.hidden = !n; b.textContent = n > 1 ? `Charting the land… (${n})` : 'Charting the land…';
+  b.hidden = !n && !netErr;
+  b.classList.toggle('bad', !!netErr);
+  b.textContent = netErr ? `Can't reach the map: ${netErr}.${n ? ' Retrying…' : ''}` : n > 1 ? `Charting the land… (${n})` : 'Charting the land…';
 }
 
 // ---- city search ----
@@ -225,11 +250,12 @@ async function ensureChunk(key) {
   try {
     let c = await idbGet(key);
     if (!c) {
-      c = await runQueued(() => overpass(chunkQuery(chunkBox(key))).then(digest));
+      c = await runQueued(() => overpass(chunkQuery(chunkBox(key))).then(digest), key);
       idbPut(key, c);
     }
     Object.assign(rec, hydrate(c));
   } catch (e) {
+    if (e === SKIP) { if (CHUNKS.get(key) === rec) CHUNKS.delete(key); return rec; }   // scrolled away before it was sent
     rec.state = 'err'; rec.err = String(e.message || e);
     setTimeout(() => { if (CHUNKS.get(key) === rec) CHUNKS.delete(key); }, 20000);   // retry later
   }
@@ -237,7 +263,8 @@ async function ensureChunk(key) {
   return rec;
 }
 // Loads the chunks covering a lat/lon box (nearest to the party first).
-function ensureBox(s, w, n, e, maxNew = 12) {
+function ensureBox(s, w, n, e, maxNew = 6) {
+  if (netQueue.length >= 6) return;        // don't pile up requests faster than the server answers
   const keys = [];
   for (let a = Math.floor(s / CH_LAT); a <= Math.floor(n / CH_LAT); a++)
     for (let b = Math.floor(w / CH_LON); b <= Math.floor(e / CH_LON); b++) keys.push(a + ':' + b);
