@@ -1,0 +1,3 @@
+{
+ "74686954f128fb46": "[out:json][timeout:25];node[\"place\"~\"^(city|town|village|hamlet)$\"][\"name\"~\"^Thayer\",i](36.3,-91.8,36.75,-91.3);out 15;"
+}

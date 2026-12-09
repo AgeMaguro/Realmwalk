@@ -1,0 +1,53 @@
+<section class="screen" id="title">
+  <div class="title-art" aria-hidden="true">
+    <svg viewBox="0 0 320 180"><path d="M20 40 L100 24 L180 40 L300 22 L300 150 L180 166 L100 150 L20 166 Z" fill="#e9d9b0" stroke="#5a3a1a" stroke-width="3"/>
+      <path d="M40 70 l8 -12 l8 12 M58 82 l8 -12 l8 12 M40 96 l8 -12 l8 12 M70 60 l8 -12 l8 12" stroke="#4f6a3a" stroke-width="2.5" fill="none"/>
+      <path d="M120 158 C135 120 105 104 130 80 C150 60 136 46 150 32" stroke="#3f6b85" stroke-width="5" fill="none"/>
+      <path d="M170 120 L260 60" stroke="#a8322a" stroke-width="3" stroke-dasharray="7 6"/>
+      <path d="M252 52 l16 16 M268 52 l-16 16" stroke="#a8322a" stroke-width="4"/>
+      <circle cx="235" cy="125" r="20" fill="none" stroke="#5a3a1a" stroke-width="2"/><path d="M235 103 L240 125 L235 147 L230 125 Z" fill="#5a3a1a"/></svg>
+  </div>
+  <h1>Realmwalk</h1>
+  <p class="sub">The real world, redrawn as a fantasy realm.</p>
+  <div class="stack">
+    <button class="pri" id="btnContinue" hidden>Continue</button>
+    <button id="btnNew">New journey</button>
+    <button id="btnUpdate" hidden>Check for updates</button>
+    <p class="muted" id="updNote"></p>
+  </div>
+  <p class="credit">Map data © OpenStreetMap contributors. Game rules from the D&amp;D System Reference Document 5.1 (CC BY 4.0).</p>
+</section>
+
+<section class="screen" id="start" hidden>
+  <header><button class="back" id="btnBackTitle" aria-label="Back">‹</button><h2>Choose your starting town</h2></header>
+  <p class="muted">Your journey begins here. The farther you travel from it, the more dangerous the land becomes.</p>
+  <button class="pri wide" id="btnThayer">Thayer, Missouri</button>
+  <form id="citySearch" class="search"><input id="cityName" placeholder="Or search any town or city" autocomplete="off"><button>Search</button></form>
+  <div id="cityList"></div>
+</section>
+
+<section class="screen" id="create" hidden>
+  <header><button class="back" id="btnBackStart" aria-label="Back">‹</button><h2>A hero from <span id="createWhere"></span></h2></header>
+  <div id="trainInfo"></div>
+  <label class="field">Name <input id="heroName" maxlength="24" placeholder="Wanderer"></label>
+  <h3>Race</h3><div class="grid" id="raceGrid"></div>
+  <h3>Class</h3><p class="muted">Only classes with a trainer near your starting town can be chosen.</p><div class="grid" id="classGrid"></div>
+  <button class="pri wide" id="btnBegin">Begin the journey</button>
+</section>
+
+<section class="screen" id="game" hidden>
+  <canvas id="map"></canvas>
+  <div class="hud">
+    <div class="hud-row"><b id="hudHero"></b><span id="gold"></span></div>
+    <div class="hp"><i id="hpBar"></i><span id="hpText"></span></div>
+    <div class="hud-row small"><span id="hudPlace"></span><span id="hudTime"></span></div>
+  </div>
+  <div id="net" class="net" hidden>Charting the land…</div>
+  <div class="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button></div>
+  <button id="btnStop" class="stop" hidden>Stop</button>
+  <nav class="bar">
+    <button id="btnRegion">Region</button><button id="btnHero">Hero</button><button id="btnCenter">Center</button><button id="btnMenu">Menu</button>
+  </nav>
+  <div id="card" class="card" hidden></div>
+</section>
+<div id="toasts"></div>

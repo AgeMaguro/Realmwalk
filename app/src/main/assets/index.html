@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Realmwalk</title>
+<meta name="claude:search" content="Realmwalk is a fantasy role-playing game played on a real map. Pick a starting town, create a hero, and travel across a parchment-style map drawn from OpenStreetMap, where forests, marshes, inns and churches become monster lairs, inns and temples.">
+<style>
+/* Realmwalk: parchment, brown ink, one red accent (the route and the party banner). */
+:root { --paper: #ecdcb4; --paper2: #f6ecd0; --ink: #3b2a18; --ink2: #6b5236; --red: #a8322a; --green: #4f6a3a; --night: #1b140c; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; background: var(--night); color: var(--ink); font: 16px/1.45 Georgia, 'Times New Roman', serif; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: var(--ink); background: var(--paper2); border: 2px solid var(--ink2); border-radius: 10px; padding: 10px 16px; min-height: 44px; cursor: pointer; }
+button.pri { background: var(--red); border-color: #6d1f19; color: #fff6e6; }
+button:disabled { opacity: .55; }
+button:focus-visible, input:focus-visible { outline: 3px solid #d9a93a; outline-offset: 2px; }
+input { font: inherit; font-size: 16px; padding: 10px 12px; border: 2px solid var(--ink2); border-radius: 10px; background: #fffaf0; color: var(--ink); min-height: 44px; }
+.muted { color: var(--ink2); font-size: 14px; }
+.err { color: var(--red); font-size: 14px; }
+
+.screen { position: fixed; inset: 0; overflow-y: auto; padding: max(20px, env(safe-area-inset-top)) 18px 28px; background: radial-gradient(circle at 50% 30%, #f3e5c2, var(--paper) 60%, #d9c393); }
+.screen header { display: flex; align-items: center; gap: 10px; }
+.screen h2 { font-size: 22px; margin: 6px 0; }
+.screen h3 { margin: 18px 0 6px; font-size: 17px; }
+.back { min-width: 44px; padding: 4px 10px; font-size: 24px; line-height: 1; }
+.wide { width: 100%; margin: 10px 0; }
+
+#title { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; }
+#title[hidden] { display: none; }
+.title-art svg { width: min(320px, 80vw); height: auto; filter: drop-shadow(0 6px 10px rgba(60,40,20,.3)); }
+#title h1 { font-size: 46px; letter-spacing: .02em; margin: 8px 0 0; line-height: 1.05; font-variant: small-caps; }
+.sub { margin: 0 0 18px; color: var(--ink2); font-style: italic; }
+.stack { display: grid; gap: 10px; width: min(340px, 100%); }
+.credit { position: absolute; bottom: 12px; left: 16px; right: 16px; font-size: 12px; color: var(--ink2); }
+
+.search { display: flex; gap: 8px; margin: 6px 0 12px; } .search input { flex: 1; }
+#cityList { display: grid; gap: 8px; }
+.row { display: grid; text-align: left; gap: 2px; } .row span { font-size: 13px; color: var(--ink2); }
+
+.field { display: grid; gap: 4px; margin-top: 12px; font-weight: bold; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.opt { display: grid; gap: 2px; padding: 10px 12px; border: 2px solid var(--ink2); border-radius: 10px; background: var(--paper2); cursor: pointer; }
+.opt input { position: absolute; opacity: 0; pointer-events: none; }
+.opt span { font-size: 13px; color: var(--ink2); }
+.opt:has(input:checked) { border-color: var(--red); background: #fff3e0; box-shadow: inset 0 0 0 1px var(--red); }
+.opt.off { opacity: .45; cursor: not-allowed; }
+#trainInfo p { margin: 6px 0; }
+
+#game { padding: 0; background: var(--paper); overflow: hidden; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+#game::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 70px rgba(70,45,20,.45); }
+.hud { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; z-index: 2; background: rgba(246,236,208,.93); border: 2px solid var(--ink2); border-radius: 12px; padding: 8px 12px; display: grid; gap: 4px; }
+.hud-row { display: flex; justify-content: space-between; gap: 10px; white-space: nowrap; }
+.hud-row b { overflow: hidden; text-overflow: ellipsis; }
+.hud-row.small { font-size: 14px; color: var(--ink2); }
+.hp { position: relative; height: 16px; border-radius: 8px; background: #d8c8a0; border: 1px solid var(--ink2); overflow: hidden; }
+.hp i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#c14a3c, var(--red)); transition: width .3s; }
+.hp span { position: relative; display: block; text-align: center; font-size: 12px; line-height: 14px; color: #2a1a0c; }
+.net { position: absolute; z-index: 2; top: calc(max(8px, env(safe-area-inset-top)) + 96px); left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--paper2); padding: 4px 12px; border-radius: 20px; font-size: 13px; font-style: italic; }
+.zoom { position: absolute; z-index: 2; right: 10px; bottom: 96px; display: grid; gap: 8px; }
+.zoom button { width: 48px; height: 48px; padding: 0; font-size: 24px; border-radius: 50%; }
+.stop { position: absolute; z-index: 2; left: 50%; bottom: 96px; transform: translateX(-50%); }
+.bar { position: absolute; z-index: 2; left: 8px; right: 8px; bottom: max(10px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.bar button { padding: 10px 4px; background: rgba(246,236,208,.96); }
+
+.card { position: absolute; z-index: 5; left: 8px; right: 8px; bottom: max(10px, env(safe-area-inset-bottom)); max-height: 70%; overflow-y: auto; background: var(--paper2); border: 2px solid var(--ink); border-radius: 14px; padding: 14px 16px; box-shadow: 0 -6px 24px rgba(40,25,10,.35); }
+.card h3 { margin: 0 0 6px; font-size: 20px; }
+.card h4 { margin: 12px 0 4px; }
+.card p { margin: 6px 0; }
+.card .tag { font-style: italic; color: var(--ink2); }
+.card .out { font-size: 15px; }
+.card .log { margin: 0; padding-left: 18px; font-size: 14px; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .btns button { flex: 1 1 120px; }
+#toasts { position: fixed; z-index: 9; left: 12px; right: 12px; top: calc(max(8px, env(safe-area-inset-top)) + 100px); display: grid; gap: 6px; pointer-events: none; }
+.toast { background: var(--ink); color: var(--paper2); padding: 8px 12px; border-radius: 10px; font-size: 14px; animation: fade 4.2s forwards; }
+@keyframes fade { 0% { opacity: 0; transform: translateY(-6px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (min-width: 700px) { .card, .hud { max-width: 520px; left: 50%; right: auto; transform: translateX(-50%); width: calc(100% - 16px); } .bar { max-width: 520px; left: 50%; right: auto; transform: translateX(-50%); width: calc(100% - 16px); } }
+</style>
+</head>
+<body>
+<section class="screen" id="title">
+  <div class="title-art" aria-hidden="true">
+    <svg viewBox="0 0 320 180"><path d="M20 40 L100 24 L180 40 L300 22 L300 150 L180 166 L100 150 L20 166 Z" fill="#e9d9b0" stroke="#5a3a1a" stroke-width="3"/>
+      <path d="M40 70 l8 -12 l8 12 M58 82 l8 -12 l8 12 M40 96 l8 -12 l8 12 M70 60 l8 -12 l8 12" stroke="#4f6a3a" stroke-width="2.5" fill="none"/>
+      <path d="M120 158 C135 120 105 104 130 80 C150 60 136 46 150 32" stroke="#3f6b85" stroke-width="5" fill="none"/>
+      <path d="M170 120 L260 60" stroke="#a8322a" stroke-width="3" stroke-dasharray="7 6"/>
+      <path d="M252 52 l16 16 M268 52 l-16 16" stroke="#a8322a" stroke-width="4"/>
+      <circle cx="235" cy="125" r="20" fill="none" stroke="#5a3a1a" stroke-width="2"/><path d="M235 103 L240 125 L235 147 L230 125 Z" fill="#5a3a1a"/></svg>
+  </div>
+  <h1>Realmwalk</h1>
+  <p class="sub">The real world, redrawn as a fantasy realm.</p>
+  <div class="stack">
+    <button class="pri" id="btnContinue" hidden>Continue</button>
+    <button id="btnNew">New journey</button>
+    <button id="btnUpdate" hidden>Check for updates</button>
+    <p class="muted" id="updNote"></p>
+  </div>
+  <p class="credit">Map data © OpenStreetMap contributors. Game rules from the D&amp;D System Reference Document 5.1 (CC BY 4.0).</p>
+</section>
+
+<section class="screen" id="start" hidden>
+  <header><button class="back" id="btnBackTitle" aria-label="Back">‹</button><h2>Choose your starting town</h2></header>
+  <p class="muted">Your journey begins here. The farther you travel from it, the more dangerous the land becomes.</p>
+  <button class="pri wide" id="btnThayer">Thayer, Missouri</button>
+  <form id="citySearch" class="search"><input id="cityName" placeholder="Or search any town or city" autocomplete="off"><button>Search</button></form>
+  <div id="cityList"></div>
+</section>
+
+<section class="screen" id="create" hidden>
+  <header><button class="back" id="btnBackStart" aria-label="Back">‹</button><h2>A hero from <span id="createWhere"></span></h2></header>
+  <div id="trainInfo"></div>
+  <label class="field">Name <input id="heroName" maxlength="24" placeholder="Wanderer"></label>
+  <h3>Race</h3><div class="grid" id="raceGrid"></div>
+  <h3>Class</h3><p class="muted">Only classes with a trainer near your starting town can be chosen.</p><div class="grid" id="classGrid"></div>
+  <button class="pri wide" id="btnBegin">Begin the journey</button>
+</section>
+
+<section class="screen" id="game" hidden>
+  <canvas id="map"></canvas>
+  <div class="hud">
+    <div class="hud-row"><b id="hudHero"></b><span id="gold"></span></div>
+    <div class="hp"><i id="hpBar"></i><span id="hpText"></span></div>
+    <div class="hud-row small"><span id="hudPlace"></span><span id="hudTime"></span></div>
+  </div>
+  <div id="net" class="net" hidden>Charting the land…</div>
+  <div class="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button></div>
+  <button id="btnStop" class="stop" hidden>Stop</button>
+  <nav class="bar">
+    <button id="btnRegion">Region</button><button id="btnHero">Hero</button><button id="btnCenter">Center</button><button id="btnMenu">Menu</button>
+  </nav>
+  <div id="card" class="card" hidden></div>
+</section>
+<div id="toasts"></div>
+
+<script>
+(() => {
+'use strict';
+// ---------- 01-data: rules tables (races, classes, biomes, monsters, landmark roles, regional training) ----------
+
+const RACES = [
+  { id: 'human', name: 'Human', trait: '+1 to every ability', aff: 'A small, steady bonus everywhere' },
+  { id: 'elf', name: 'Elf', trait: 'Darkvision, Fey Ancestry, Trance', aff: 'Stronger in forests' },
+  { id: 'dwarf', name: 'Dwarf', trait: 'Darkvision, poison resistance, toughness', aff: 'Stronger in mountains and dungeons' },
+  { id: 'halfling', name: 'Halfling', trait: 'Lucky, Brave, nimble', aff: 'Stronger in towns and on roads' },
+  { id: 'gnome', name: 'Gnome', trait: 'Gnome Cunning (magic saves)', aff: 'Stronger near libraries and wizard towers' },
+  { id: 'halfelf', name: 'Half-Elf', trait: 'Skill Versatility, Fey Ancestry', aff: 'Builds Bond faster' },
+  { id: 'halforc', name: 'Half-Orc', trait: 'Relentless Endurance, Savage Attacks', aff: 'Stronger below half HP' },
+  { id: 'dragonborn', name: 'Dragonborn', trait: 'Breath weapon, element resistance', aff: 'Stronger in weather that matches their ancestry' },
+  { id: 'tiefling', name: 'Tiefling', trait: 'Fire resistance, Infernal Legacy', aff: 'Stronger at night' },
+];
+
+// hd = hit die. trainer = which regional score unlocks it (see TRAINING).
+const CLASSES = [
+  { id: 'barbarian', name: 'Barbarian', hd: 12, role: 'Tank, striker' },
+  { id: 'bard', name: 'Bard', hd: 8, role: 'Support' },
+  { id: 'cleric', name: 'Cleric', hd: 8, role: 'Healer, support' },
+  { id: 'druid', name: 'Druid', hd: 8, role: 'Control, healer' },
+  { id: 'fighter', name: 'Fighter', hd: 10, role: 'Tank, striker' },
+  { id: 'monk', name: 'Monk', hd: 8, role: 'Skirmisher' },
+  { id: 'paladin', name: 'Paladin', hd: 10, role: 'Tank, striker' },
+  { id: 'ranger', name: 'Ranger', hd: 10, role: 'Ranged striker' },
+  { id: 'rogue', name: 'Rogue', hd: 8, role: 'Striker' },
+  { id: 'sorcerer', name: 'Sorcerer', hd: 6, role: 'Blaster' },
+  { id: 'warlock', name: 'Warlock', hd: 8, role: 'Blaster, debuffer' },
+  { id: 'wizard', name: 'Wizard', hd: 6, role: 'Control' },
+];
+const TRADES = [
+  { id: 'hunter', name: 'Hunter' }, { id: 'trapper', name: 'Trapper' }, { id: 'fisher', name: 'Fisher' },
+  { id: 'herbalist', name: 'Herbalist' }, { id: 'spelunker', name: 'Spelunker' }, { id: 'sailor', name: 'Sailor' },
+  { id: 'miner', name: 'Miner' }, { id: 'scribe', name: 'Scribe' }, { id: 'healer', name: 'Healer' },
+  { id: 'performer', name: 'Performer' }, { id: 'teamster', name: 'Teamster' }, { id: 'smith', name: 'Smith' },
+];
+
+// Terrain under the party. enc = encounter chance per 100 m walked, lvl = danger bonus.
+const BIOMES = {
+  town:    { name: 'Town', safe: true, enc: 0, lvl: 0, desc: 'Safe streets. No monsters here.' },
+  road:    { name: 'Road', enc: 1.5, lvl: 0, desc: 'Traveled roads. Bandits are rare.' },
+  wilds:   { name: 'Wilds', enc: 4, lvl: 0, desc: 'Open country between towns.' },
+  farm:    { name: 'Wilds', enc: 3, lvl: 0, desc: 'Fields and pasture.' },
+  forest:  { name: 'Deepwood', enc: 6, lvl: 1, desc: 'Dark forest. Beasts and goblins.' },
+  wetland: { name: 'Mire', enc: 7, lvl: 1, desc: 'Marsh and bog. Lizardfolk and hags.' },
+  water:   { name: 'Waters', enc: 5, lvl: 1, desc: 'Deep water. Sahuagin and giant crabs.' },
+  rock:    { name: 'Highlands', enc: 5, lvl: 2, desc: 'Rock and cliff. Giants and harpies.' },
+  grave:   { name: 'Undead lair', enc: 9, lvl: 1, desc: 'Graves that do not stay quiet at night.' },
+  quarry:  { name: 'Dungeon', enc: 9, lvl: 2, desc: 'Old workings full of things that hate light.' },
+};
+
+// Monsters by biome: [name, minimum level]. Picked by area level.
+const MONSTERS = {
+  road:    [['Bandit', 1], ['Giant rat swarm', 1], ['Bandit captain', 4], ['Highwayman gang', 6]],
+  wilds:   [['Wolf', 1], ['Bandit', 1], ['Gnoll', 2], ['Worg', 3], ['Ogre', 5], ['Wyvern', 8]],
+  farm:    [['Giant rat swarm', 1], ['Wolf', 1], ['Gnoll', 2], ['Ankheg', 3], ['Ogre', 5]],
+  forest:  [['Wolf', 1], ['Goblin', 1], ['Giant spider', 2], ['Dryad', 3], ['Owlbear', 4], ['Green hag', 6], ['Treant', 9]],
+  wetland: [['Giant frog', 1], ['Lizardfolk', 1], ['Bullywug', 2], ['Will-o\'-wisp', 3], ['Green hag', 5], ['Black dragon wyrmling', 6]],
+  water:   [['Giant crab', 1], ['Merrow', 3], ['Sahuagin', 2], ['Water elemental', 6]],
+  rock:    [['Harpy', 1], ['Griffon', 3], ['Hill giant', 5], ['Stone giant', 8]],
+  grave:   [['Skeleton', 1], ['Zombie', 1], ['Ghoul', 2], ['Wight', 4], ['Wraith', 6]],
+  quarry:  [['Kobold', 1], ['Giant centipede', 1], ['Grick', 2], ['Gelatinous cube', 3], ['Basilisk', 5]],
+};
+
+// Real places -> game roles. icon names are drawn by drawIcon() in 04-map.
+const ROLES = {
+  inn:     { name: 'Inn', icon: 'bed', desc: 'Rest to restore HP. Becomes your respawn point.' },
+  camp:    { name: 'Campsite', icon: 'tent', desc: 'A safe place to camp in the wild.' },
+  temple:  { name: 'Temple', icon: 'temple', desc: 'Healing, resurrection, curses lifted.' },
+  tower:   { name: 'Wizard tower', icon: 'tower', desc: 'Buy and learn spells.' },
+  tavern:  { name: 'Tavern', icon: 'mug', desc: 'Rumors, quests and companions for hire.' },
+  forge:   { name: 'Blacksmith', icon: 'anvil', desc: 'Craft and upgrade weapons and armor.' },
+  post:    { name: 'Trading post', icon: 'coin', desc: 'Buy basic gear and sell loot.' },
+  lair:    { name: 'Undead lair', icon: 'skull', desc: 'The dead walk here, most of all at night.' },
+  dungeon: { name: 'Dungeon', icon: 'cave', desc: 'Ore, Sigil Stones and worse.' },
+  grove:   { name: 'Druid grove', icon: 'tree', desc: 'A place of green magic.' },
+  enclave: { name: 'Wizard enclave', icon: 'star', desc: 'Enchant your gear.' },
+  ruins:   { name: 'Ancient ruins', icon: 'column', desc: 'Lore and rare loot.' },
+  spring:  { name: 'Sacred spring', icon: 'drop', desc: 'Raw magic wells up from below.' },
+  wonder:  { name: 'Natural wonder', icon: 'peak', desc: 'A place where the land itself is strange.' },
+  guard:   { name: 'Guard post', icon: 'shield', desc: 'Bounties on local monsters.' },
+  vault:   { name: 'Guild vault', icon: 'chest', desc: 'Gold kept here is never lost.' },
+  stage:   { name: 'Playhouse', icon: 'harp', desc: 'Bards gather and perform here.' },
+};
+
+// Inn prices per night by kind of real lodging.
+const INN_PRICE = { motel: 4, hostel: 3, guest_house: 6, hotel: 8, camp_site: 0 };
+
+// Regional training: a score from nearby features (see regionScores in 03-osm). >= TRAIN_MIN unlocks.
+const TRAIN_MIN = 3;
+const TRAINING = {
+  // classes
+  ranger:    f => f.natForest * 5 + f.forest * 0.15 + f.hunt * 3,
+  druid:     f => f.river * 0.6 + f.spring * 2 + f.reserve * 2 + f.wetland * 0.3,
+  sorcerer:  f => f.wonder * 2.5 + f.spring * 1.5 + f.peak * 0.4,
+  warlock:   f => f.cave * 2 + f.wonder * 1.5 + f.grave * 0.3 + f.ruins * 0.4,
+  rogue:     f => f.coast * 3 + f.marina * 2 + f.bank * 0.6 + f.bar * 0.3,
+  fighter:   f => TRAIN_MIN + f.guard * 0.5 + f.quarry,   // every town trains Fighters
+  barbarian: f => f.quarry * 1.2 + f.natForest * 2 + f.forest * 0.08,
+  wizard:    f => f.uni * 4 + f.library * 1.5,
+  cleric:    f => f.worship * 0.6,
+  paladin:   f => f.worship * 0.35 + f.guard * 0.6 + f.memorial * 0.5,
+  bard:      f => f.stage * 3 + f.bar * 0.5,
+  monk:      f => f.monastery * 4 + f.peak * 0.3,
+  // trades
+  hunter:    f => f.natForest * 5 + f.forest * 0.15 + f.hunt * 3,
+  trapper:   f => f.natForest * 3 + f.wetland * 0.5 + f.river * 0.3,
+  fisher:    f => f.river * 0.8 + f.lake * 0.4 + f.marina * 2 + f.spring,
+  herbalist: f => f.reserve * 2 + f.wetland * 0.5 + f.park * 0.2,
+  spelunker: f => f.cave * 3 + f.wonder * 2,
+  sailor:    f => f.coast * 5 + f.marina * 3,
+  miner:     f => f.quarry * 2 + f.mine * 3,
+  scribe:    f => f.library * 2 + f.uni * 2,
+  healer:    f => f.worship * 0.3 + f.hospital * 2,
+  performer: f => f.stage * 3,
+  teamster:  f => f.rail * 0.6 + f.bigroad * 0.4,
+  smith:     f => f.forge * 2,
+};
+
+const XP_LEVELS = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
+
+// ---------- 02-core: game state, saving, projection, dice, time ----------
+
+const SAVE_KEY = 'realmwalk.save';
+const $ = sel => document.querySelector(sel);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = n => 1 + Math.floor(Math.random() * n);           // 1..n, a die roll
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+// The whole saved game. origin = the starting city; map metres are measured from there.
+let G = null;
+
+function newGame(start, hero) {
+  const cls = CLASSES.find(c => c.id === hero.cls);
+  const maxhp = cls.hd + 2;
+  G = {
+    v: 1,
+    origin: { lat: start.lat, lon: start.lon, name: start.name },
+    pos: { lat: start.lat, lon: start.lon },
+    hero: { name: hero.name, race: hero.race, cls: hero.cls, lvl: 1, xp: 0, hp: maxhp, maxhp },
+    gold: 25,
+    respawn: { lat: start.lat, lon: start.lon, name: start.name },
+    found: {},          // landmark id -> true once discovered
+    trainOk: hero.trainOk || [],
+    log: [],
+  };
+  save();
+}
+
+function save() {
+  if (!G) return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* storage full or blocked: play on */ }
+}
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1 && s.hero) G = s; } catch (e) { G = null; }
+  return G;
+}
+function wipeSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} G = null; }
+
+// ---- projection: lat/lon <-> metres east (x) and south (y) of the starting city ----
+const M_PER_DEG = 111320;
+let projCos = 1;
+function setOrigin() { projCos = Math.cos(G.origin.lat * Math.PI / 180); }
+function toXY(lat, lon) { return [(lon - G.origin.lon) * M_PER_DEG * projCos, (G.origin.lat - lat) * M_PER_DEG]; }
+function toLL(x, y) { return { lat: G.origin.lat - y / M_PER_DEG, lon: G.origin.lon + x / (M_PER_DEG * projCos) }; }
+function distM(a, b) { const [ax, ay] = toXY(a.lat, a.lon), [bx, by] = toXY(b.lat, b.lon); return Math.hypot(ax - bx, ay - by); }
+function fmtDist(m) { return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km'; }
+
+// ---- time: the real time of day at the party's location (sun time from longitude) ----
+function localHour() {
+  const d = new Date();
+  const utc = d.getUTCHours() + d.getUTCMinutes() / 60;
+  return ((utc + (G ? G.pos.lon : 0) / 15) % 24 + 24) % 24;
+}
+function isNight() { const h = localHour(); return h < 6 || h >= 20; }
+function fmtHour(h) { const hh = Math.floor(h), mm = Math.floor((h - hh) * 60); return (hh % 12 || 12) + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' am' : ' pm'); }
+
+// ---- hero progression ----
+function heroLevelFor(xp) { let l = 1; while (l < 20 && xp >= XP_LEVELS[l]) l++; return l; }
+function gainXP(n) {
+  const h = G.hero; h.xp += n;
+  const nl = heroLevelFor(h.xp);
+  if (nl > h.lvl) {
+    const hd = CLASSES.find(c => c.id === h.cls).hd;
+    while (h.lvl < nl) { h.lvl++; const up = Math.floor(hd / 2) + 1 + 1; h.maxhp += up; h.hp += up; }
+    toast(`Level up! ${esc(h.name)} is now level ${h.lvl}.`);
+  }
+}
+function logLine(s) { G.log.unshift(s); if (G.log.length > 40) G.log.length = 40; }
+
+// ---------- 03-osm: OpenStreetMap data (Overpass API), offline cache, terrain and landmark classification ----------
+
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const CH_LAT = 0.03, CH_LON = 0.04;          // one map chunk is about 3.3 x 3.6 km
+const CHUNKS = new Map();                    // key -> { state, areas, lines, pois, towns }
+let netBusy = 0, netQueue = [], onChunkReady = () => {};
+
+// ---- small IndexedDB cache so visited areas work offline ----
+let idb = null;
+const idbReady = new Promise(res => {
+  try {
+    const r = indexedDB.open('realmwalk-map', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('chunks');
+    r.onsuccess = () => { idb = r.result; res(); };
+    r.onerror = () => res();
+  } catch (e) { res(); }
+});
+async function idbGet(k) {
+  await idbReady; if (!idb) return null;
+  return new Promise(res => { try { const q = idb.transaction('chunks').objectStore('chunks').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } });
+}
+async function idbPut(k, v) {
+  await idbReady; if (!idb) return;
+  try { idb.transaction('chunks', 'readwrite').objectStore('chunks').put(v, k); } catch (e) {}
+}
+
+// ---- Overpass requests (one at a time, with a fallback server) ----
+async function overpass(query) {
+  let lastErr;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const url = OVERPASS[attempt % OVERPASS.length];
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: ctl.signal,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      clearTimeout(t);
+      if (r.ok) return await r.json();
+      lastErr = new Error('Map server said ' + r.status);
+      if (r.status === 429 || r.status >= 500) await new Promise(z => setTimeout(z, 1500 * (attempt + 1)));
+    } catch (e) { lastErr = e; await new Promise(z => setTimeout(z, 800)); }
+  }
+  throw lastErr || new Error('Map server unreachable');
+}
+function runQueued(fn) {
+  return new Promise((res, rej) => { netQueue.push({ fn, res, rej }); pump(); });
+}
+function pump() {
+  if (netBusy || !netQueue.length) return;
+  const job = netQueue.shift(); netBusy = 1; updateNetBadge();
+  job.fn().then(job.res, job.rej).finally(() => { netBusy = 0; updateNetBadge(); pump(); });
+}
+function updateNetBadge() {
+  const b = $('#net'); if (!b) return;
+  const n = netQueue.length + netBusy;
+  b.hidden = !n; b.textContent = n > 1 ? `Charting the land… (${n})` : 'Charting the land…';
+}
+
+// ---- city search ----
+async function searchPlaces(name, bbox) {
+  const safe = name.replace(/["\\]/g, '').trim();
+  if (!safe) return [];
+  const area = bbox ? `(${bbox.join(',')})` : '';
+  const q = `[out:json][timeout:25];node["place"~"^(city|town|village|hamlet)$"]["name"~"^${safe}",i]${area};out 15;`;
+  const d = await runQueued(() => overpass(q));
+  const rank = { city: 0, town: 1, village: 2, hamlet: 3 };
+  return d.elements.map(e => ({
+    name: e.tags.name, lat: e.lat, lon: e.lon, place: e.tags.place,
+    where: e.tags['is_in:state'] || e.tags['addr:state'] || e.tags['is_in'] || e.tags['is_in:country'] || '',
+    pop: +e.tags.population || 0,
+  })).sort((a, b) => rank[a.place] - rank[b.place] || b.pop - a.pop);
+}
+
+// ---- classification ----
+function areaKind(t) {
+  if (t.natural === 'water' || t.landuse === 'reservoir' || t.landuse === 'basin' || t.waterway === 'riverbank') return 'water';
+  if (t.natural === 'wetland') return 'wetland';
+  if (t.natural === 'wood' || t.landuse === 'forest') return 'forest';
+  if (t.landuse === 'cemetery' || t.amenity === 'grave_yard') return 'grave';
+  if (t.landuse === 'quarry') return 'quarry';
+  if (/^(residential|commercial|retail|industrial)$/.test(t.landuse)) return 'town';
+  if (/^(farmland|meadow|grass|orchard|vineyard)$/.test(t.landuse) || t.natural === 'grassland') return 'farm';
+  if (/^(bare_rock|scree|cliff)$/.test(t.natural)) return 'rock';
+  if (t.leisure === 'park' || t.leisure === 'nature_reserve') return 'park';
+  if (t.natural === 'scrub' || t.natural === 'heath') return 'farm';
+  return null;
+}
+function lineKind(t) {
+  if (t.waterway === 'river' || t.waterway === 'canal') return 'river';
+  if (t.waterway === 'stream') return 'stream';
+  if (t.railway === 'rail') return 'rail';
+  const h = t.highway;
+  if (/^(motorway|trunk|primary)$/.test(h)) return 'major';
+  if (/^(secondary|tertiary)$/.test(h)) return 'minor';
+  if (/^(unclassified|residential)$/.test(h)) return 'local';
+  if (h === 'track') return 'track';
+  if (t.natural === 'cliff') return 'cliff';
+  return null;
+}
+function poiRole(t) {
+  const tu = t.tourism, am = t.amenity;
+  if (/^(hotel|motel|guest_house|hostel)$/.test(tu)) return 'inn';
+  if (tu === 'camp_site') return 'camp';
+  if (am === 'place_of_worship') return 'temple';
+  if (am === 'library') return 'tower';
+  if (am === 'bar' || am === 'pub') return 'tavern';
+  if (t.shop === 'hardware' || t.shop === 'doityourself' || t.craft === 'blacksmith') return 'forge';
+  if (am === 'fuel' || am === 'marketplace') return 'post';
+  if (am === 'grave_yard' || t.landuse === 'cemetery') return 'lair';
+  if (t.landuse === 'quarry' || t.man_made === 'mineshaft' || t.man_made === 'adit' || t.natural === 'cave_entrance') return 'dungeon';
+  if (am === 'university' || am === 'college') return 'enclave';
+  if (t.natural === 'spring') return 'spring';
+  if (/^(sinkhole|gorge|arch|waterfall)$/.test(t.natural) || t.waterway === 'waterfall') return 'wonder';
+  if (t.leisure === 'nature_reserve' || (t.leisure === 'park' && /state park|national|natural/i.test(t.name || ''))) return /gulf|canyon|cave|falls|natural bridge/i.test(t.name || '') ? 'wonder' : 'grove';
+  if (t.leisure === 'park') return 'grove';
+  if (am === 'police' || am === 'fire_station') return 'guard';
+  if (am === 'bank') return 'vault';
+  if (am === 'theatre' || am === 'arts_centre') return 'stage';
+  if (tu === 'museum' || /^(ruins|archaeological_site|castle|fort)$/.test(t.historic)) return 'ruins';
+  return null;
+}
+
+function chunkKey(lat, lon) { return Math.floor(lat / CH_LAT) + ':' + Math.floor(lon / CH_LON); }
+function chunkBox(key) { const [a, b] = key.split(':').map(Number); return [a * CH_LAT, b * CH_LON, (a + 1) * CH_LAT, (b + 1) * CH_LON]; }
+
+function chunkQuery([s, w, n, e]) {
+  const bb = `(${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)})`;
+  return `[out:json][timeout:40];(
+way["natural"~"^(wood|water|wetland|scrub|heath|grassland|bare_rock|scree)$"]${bb};
+relation["natural"~"^(wood|water|wetland)$"]${bb};
+way["landuse"~"^(forest|residential|commercial|retail|industrial|farmland|meadow|grass|orchard|quarry|cemetery|reservoir|basin)$"]${bb};
+relation["landuse"~"^(forest|residential|quarry|reservoir)$"]${bb};
+way["leisure"~"^(park|nature_reserve)$"]${bb};
+way["amenity"="grave_yard"]${bb};
+way["waterway"~"^(river|stream|canal|riverbank)$"]${bb};
+way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|track)$"]${bb};
+way["railway"="rail"]${bb};
+way["natural"="cliff"]${bb};
+node["place"~"^(city|town|village|hamlet)$"]${bb};
+nwr["tourism"~"^(hotel|motel|guest_house|hostel|camp_site|museum)$"]${bb};
+nwr["amenity"~"^(place_of_worship|library|bar|pub|fuel|marketplace|university|college|police|fire_station|bank|theatre|arts_centre)$"]${bb};
+nwr["shop"~"^(hardware|doityourself)$"]${bb};
+nwr["craft"="blacksmith"]${bb};
+nwr["natural"~"^(spring|cave_entrance|peak|sinkhole|gorge|arch)$"]${bb};
+nwr["man_made"~"^(mineshaft|adit)$"]${bb};
+nwr["historic"~"^(ruins|archaeological_site|castle|fort)$"]${bb};
+relation["leisure"~"^(park|nature_reserve)$"]${bb};
+);out geom qt;`;
+}
+
+const r5 = v => Math.round(v * 1e5) / 1e5;
+// Joins way pieces of a relation into closed rings.
+function stitch(parts) {
+  const rings = [], open = parts.filter(p => p.length > 1).map(p => p.slice());
+  while (open.length) {
+    let ring = open.shift(), grew = true;
+    while (grew && !(ring.length > 3 && same(ring[0], ring[ring.length - 1]))) {
+      grew = false;
+      for (let i = 0; i < open.length; i++) {
+        const p = open[i], end = ring[ring.length - 1];
+        if (same(end, p[0])) { ring = ring.concat(p.slice(1)); }
+        else if (same(end, p[p.length - 1])) { ring = ring.concat(p.slice(0, -1).reverse()); }
+        else if (same(ring[0], p[p.length - 1])) { ring = p.slice(0, -1).concat(ring); }
+        else if (same(ring[0], p[0])) { ring = p.slice(1).reverse().concat(ring); }
+        else continue;
+        open.splice(i, 1); grew = true; break;
+      }
+    }
+    if (ring.length > 3) rings.push(ring);
+  }
+  return rings;
+  function same(a, b) { return Math.abs(a.lat - b.lat) < 1e-7 && Math.abs(a.lon - b.lon) < 1e-7; }
+}
+const flatLL = pts => { const o = []; for (const p of pts) o.push(r5(p.lat), r5(p.lon)); return o; };
+
+// Turns an Overpass answer into a compact, cacheable chunk (lat/lon, so it works from any starting city).
+function digest(d) {
+  const out = { a: [], l: [], p: [], t: [] };
+  for (const e of d.elements) {
+    const t = e.tags || {};
+    if (e.type === 'node') {
+      if (t.place && t.name) { out.t.push([t.name, t.place, e.lat, e.lon]); continue; }
+      const role = poiRole(t);
+      if (role) out.p.push(['n' + e.id, role, t.name || '', t.tourism || t.amenity || t.natural || '', e.lat, e.lon]);
+      continue;
+    }
+    const role = poiRole(t);
+    if (role && e.bounds && (t.name || role !== 'grove')) {
+      const b = e.bounds; out.p.push([e.type[0] + e.id, role, t.name || '', t.tourism || t.amenity || t.natural || t.landuse || '', (b.minlat + b.maxlat) / 2, (b.minlon + b.maxlon) / 2]);
+    }
+    if (e.type === 'way' && e.geometry) {
+      const g = e.geometry, closed = g.length > 3 && g[0].lat === g[g.length - 1].lat && g[0].lon === g[g.length - 1].lon;
+      const ak = closed ? areaKind(t) : null, lk = lineKind(t);
+      if (ak) out.a.push([ak, [flatLL(g)]]);
+      else if (lk) out.l.push([lk, flatLL(g)]);
+    } else if (e.type === 'relation' && e.members) {
+      const ak = areaKind(t); if (!ak) continue;
+      const rings = stitch(e.members.filter(m => m.type === 'way' && m.geometry).map(m => m.geometry));
+      if (rings.length) out.a.push([ak, rings.map(flatLL)]);
+    }
+  }
+  return out;
+}
+
+// Projects a cached chunk into map metres for drawing and terrain checks.
+function hydrate(c) {
+  const bbOf = arr => { let x0 = 1e12, y0 = 1e12, x1 = -1e12, y1 = -1e12; for (let i = 0; i < arr.length; i += 2) { x0 = Math.min(x0, arr[i]); x1 = Math.max(x1, arr[i]); y0 = Math.min(y0, arr[i + 1]); y1 = Math.max(y1, arr[i + 1]); } return [x0, y0, x1, y1]; };
+  const proj = ll => { const o = new Float64Array(ll.length); for (let i = 0; i < ll.length; i += 2) { const [x, y] = toXY(ll[i], ll[i + 1]); o[i] = x; o[i + 1] = y; } return o; };
+  const areas = c.a.map(([k, rings]) => { const rs = rings.map(proj); return { k, rings: rs, bb: bbOf(rs[0]) }; });
+  const lines = c.l.map(([k, ll]) => { const pts = proj(ll); return { k, pts, bb: bbOf(pts) }; });
+  const pois = c.p.map(([id, role, name, sub, lat, lon]) => { const [x, y] = toXY(lat, lon); return { id, role, name, sub, lat, lon, x, y }; });
+  const towns = c.t.map(([name, place, lat, lon]) => { const [x, y] = toXY(lat, lon); return { name, place, lat, lon, x, y }; });
+  return { state: 'ok', areas, lines, pois, towns };
+}
+
+async function ensureChunk(key) {
+  if (CHUNKS.has(key)) return CHUNKS.get(key);
+  const rec = { state: 'loading', areas: [], lines: [], pois: [], towns: [] };
+  CHUNKS.set(key, rec);
+  try {
+    let c = await idbGet(key);
+    if (!c) {
+      c = await runQueued(() => overpass(chunkQuery(chunkBox(key))).then(digest));
+      idbPut(key, c);
+    }
+    Object.assign(rec, hydrate(c));
+  } catch (e) {
+    rec.state = 'err'; rec.err = String(e.message || e);
+    setTimeout(() => { if (CHUNKS.get(key) === rec) CHUNKS.delete(key); }, 20000);   // retry later
+  }
+  onChunkReady(key);
+  return rec;
+}
+// Loads the chunks covering a lat/lon box (nearest to the party first).
+function ensureBox(s, w, n, e, maxNew = 12) {
+  const keys = [];
+  for (let a = Math.floor(s / CH_LAT); a <= Math.floor(n / CH_LAT); a++)
+    for (let b = Math.floor(w / CH_LON); b <= Math.floor(e / CH_LON); b++) keys.push(a + ':' + b);
+  const me = chunkKey(G.pos.lat, G.pos.lon).split(':').map(Number);
+  keys.sort((p, q) => { const [a1, b1] = p.split(':').map(Number), [a2, b2] = q.split(':').map(Number); return Math.hypot(a1 - me[0], b1 - me[1]) - Math.hypot(a2 - me[0], b2 - me[1]); });
+  let n2 = 0;
+  for (const k of keys) { if (CHUNKS.has(k)) continue; if (n2++ >= maxNew) break; ensureChunk(k); }
+}
+
+// ---- what is under a point ----
+function inRing(x, y, r) {
+  let inside = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const xi = r[i], yi = r[i + 1], xj = r[j], yj = r[j + 1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function distToLine(x, y, p) {
+  let best = 1e12;
+  for (let i = 0; i < p.length - 2; i += 2) {
+    const ax = p[i], ay = p[i + 1], bx = p[i + 2], by = p[i + 3], dx = bx - ax, dy = by - ay;
+    const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+  }
+  return best;
+}
+const AREA_PRIORITY = { water: 6, town: 5, grave: 4, quarry: 4, wetland: 3, rock: 3, forest: 2, park: 1, farm: 1 };
+function terrainAt(lat, lon) {
+  const [x, y] = toXY(lat, lon);
+  const ch = CHUNKS.get(chunkKey(lat, lon));
+  if (!ch || ch.state !== 'ok') return null;
+  let best = null, bp = 0, nearRoad = false;
+  for (const a of ch.areas) {
+    const p = AREA_PRIORITY[a.k] || 0;
+    if (p <= bp || x < a.bb[0] || x > a.bb[2] || y < a.bb[1] || y > a.bb[3]) continue;
+    let ins = false; for (const r of a.rings) if (inRing(x, y, r)) ins = !ins;
+    if (ins) { best = a.k; bp = p; }
+  }
+  for (const l of ch.lines) {
+    if (!/^(major|minor|local|track)$/.test(l.k)) continue;
+    if (x < l.bb[0] - 40 || x > l.bb[2] + 40 || y < l.bb[1] - 40 || y > l.bb[3] + 40) continue;
+    if (distToLine(x, y, l.pts) < 35) { nearRoad = true; break; }
+  }
+  if (best === 'park') best = nearRoad ? 'road' : 'forest';
+  if (best === 'town' || best === 'water' || best === 'grave' || best === 'quarry') return best;
+  if (nearRoad) return 'road';
+  return best || 'wilds';
+}
+
+// ---- regional training scan: counts real features within 15 km ----
+async function regionScan(lat, lon) {
+  const cell = (Math.round(lat * 20) / 20).toFixed(2) + ',' + (Math.round(lon * 20) / 20).toFixed(2);
+  const ck = 'realmwalk.region.' + cell;
+  try { const c = JSON.parse(localStorage.getItem(ck)); if (c && c.f) return c; } catch (e) {}
+  const R = 15000, A = `(around:${R},${lat.toFixed(4)},${lon.toFixed(4)})`;
+  const q = `[out:json][timeout:60];(
+nwr["boundary"~"^(protected_area|national_park)$"]${A};
+way["landuse"="forest"]${A};way["natural"~"^(wood|wetland|water|coastline)$"]${A};
+way["waterway"="river"]${A};
+nwr["natural"~"^(spring|cave_entrance|peak|sinkhole|gorge|arch)$"]${A};
+nwr["leisure"~"^(nature_reserve|park|marina)$"]${A};
+nwr["amenity"~"^(place_of_worship|library|university|college|bank|bar|pub|police|fire_station|theatre|arts_centre|hospital|grave_yard|monastery)$"]${A};
+way["landuse"~"^(quarry|cemetery)$"]${A};nwr["man_made"~"^(mineshaft|adit)$"]${A};
+nwr["historic"~"^(ruins|archaeological_site|castle|fort|memorial|monument|mine)$"]${A};
+nwr["shop"~"^(hardware|doityourself)$"]${A};
+way["railway"="rail"]${A};way["highway"~"^(motorway|trunk|primary)$"]${A};
+);out tags qt;
+is_in(${lat.toFixed(5)},${lon.toFixed(5)})->.a;area.a["boundary"~"^(protected_area|national_park)$"];out tags;`;
+  const d = await runQueued(() => overpass(q));
+  const f = { natForest: 0, hunt: 0, forest: 0, river: 0, spring: 0, reserve: 0, wetland: 0, wonder: 0, peak: 0, cave: 0, grave: 0,
+    ruins: 0, memorial: 0, coast: 0, marina: 0, bank: 0, bar: 0, guard: 0, quarry: 0, mine: 0, uni: 0, library: 0, worship: 0,
+    monastery: 0, stage: 0, hospital: 0, rail: 0, bigroad: 0, forge: 0, lake: 0, park: 0 };
+  const names = new Set();
+  for (const e of d.elements) {
+    const t = e.tags || {}, nm = t.name || '';
+    if (t.boundary) {
+      if (/national forest/i.test(nm)) { f.natForest = 1; names.add(nm); }
+      if (/wildlife|conservation area|hunting/i.test(nm) || t.hunting === 'yes') f.hunt = Math.min(2, f.hunt + 1);
+      if (/gulf|canyon|cave|falls|natural bridge/i.test(nm)) { f.wonder++; names.add(nm); }
+      continue;
+    }
+    if (t.landuse === 'forest' || t.natural === 'wood') f.forest++;
+    else if (t.natural === 'wetland') f.wetland++;
+    else if (t.natural === 'water') f.lake++;
+    else if (t.natural === 'coastline') f.coast = 1;
+    else if (t.waterway === 'river') f.river++;
+    else if (t.natural === 'spring') { f.spring++; if (nm) names.add(nm); }
+    else if (t.natural === 'cave_entrance') f.cave++;
+    else if (t.natural === 'peak') f.peak++;
+    else if (/^(sinkhole|gorge|arch)$/.test(t.natural)) f.wonder++;
+    else if (t.leisure === 'nature_reserve') f.reserve++;
+    else if (t.leisure === 'marina') f.marina++;
+    else if (t.leisure === 'park') { f.park++; if (/gulf|canyon|cave|falls|natural bridge/i.test(nm)) { f.wonder++; names.add(nm); } }
+    else if (t.amenity === 'place_of_worship') { f.worship++; if (t.religion === 'buddhist') f.monastery++; }
+    else if (t.amenity === 'monastery') f.monastery++;
+    else if (t.amenity === 'library') f.library++;
+    else if (t.amenity === 'university' || t.amenity === 'college') f.uni++;
+    else if (t.amenity === 'bank') f.bank++;
+    else if (t.amenity === 'bar' || t.amenity === 'pub') f.bar++;
+    else if (t.amenity === 'police' || t.amenity === 'fire_station') f.guard++;
+    else if (t.amenity === 'theatre' || t.amenity === 'arts_centre') f.stage++;
+    else if (t.amenity === 'hospital') f.hospital++;
+    else if (t.amenity === 'grave_yard' || t.landuse === 'cemetery') f.grave++;
+    else if (t.landuse === 'quarry') f.quarry++;
+    else if (t.man_made || t.historic === 'mine') f.mine++;
+    else if (/^(ruins|archaeological_site|castle|fort)$/.test(t.historic)) f.ruins++;
+    else if (t.historic) f.memorial++;
+    else if (t.shop) f.forge++;
+    else if (t.railway) f.rail++;
+    else if (t.highway) f.bigroad++;
+  }
+  // cap counts so one huge city doesn't swamp everything
+  for (const k in f) f[k] = Math.min(f[k], k === 'forest' ? 60 : 20);
+  const res = { f, names: [...names].slice(0, 6), at: Date.now() };
+  try { localStorage.setItem(ck, JSON.stringify(res)); } catch (e) {}
+  return res;
+}
+function trainingFrom(f) {
+  const list = Object.entries(TRAINING).map(([id, fn]) => ({ id, score: fn(f) })).filter(x => x.score >= TRAIN_MIN);
+  list.sort((a, b) => b.score - a.score);
+  return {
+    classes: list.filter(x => CLASSES.some(c => c.id === x.id)).map(x => x.id),
+    trades: list.filter(x => TRADES.some(c => c.id === x.id)).map(x => x.id),
+  };
+}
+
+// ---------- 04-map: parchment-style map drawn from OpenStreetMap features ----------
+
+const cv = document.getElementById('map');
+const cx = cv.getContext('2d');
+const view = { x: 0, y: 0, s: 0.12, follow: true };   // s = screen px per metre
+let W = 0, H = 0, DPR = 1, needDraw = true;
+const PAL = {
+  paper: '#ecdcb4', ink: '#4a3420', faint: 'rgba(74,52,32,.35)',
+  forest: '#b5c08a', forestInk: '#5d7445', wet: '#bfcba0', wetInk: '#6f8a5a',
+  water: '#9fbfca', waterInk: '#3f6b85', town: '#dcc092', townInk: '#8a6038',
+  farm: '#e6d6a4', rock: '#cfc3a6', grave: '#c9bfa6', quarry: '#c7b190', park: '#c4cb92',
+  road: '#7a5430', route: '#a8322a',
+};
+
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  needDraw = true;
+}
+
+// Small repeating stamps so each kind of land reads like a hand-drawn map.
+function makePattern(size, bg, draw) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, size, size); draw(g);
+  return cx.createPattern(c, 'repeat');
+}
+let PAT = null;
+function buildPatterns() {
+  PAT = {
+    paper: makePattern(128, PAL.paper, g => {
+      for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${120 + Math.random() * 60},${90 + Math.random() * 40},40,${Math.random() * 0.06})`; g.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 3, 1 + Math.random() * 3); }
+    }),
+    forest: makePattern(28, PAL.forest, g => {
+      g.strokeStyle = PAL.forestInk; g.lineWidth = 1.2; g.fillStyle = 'rgba(93,116,69,.35)';
+      for (const [x, y] of [[7, 10], [20, 22]]) { g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 4, y + 2); g.lineTo(x - 4, y + 2); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x, y + 2); g.lineTo(x, y + 5); g.stroke(); }
+    }),
+    wet: makePattern(24, PAL.wet, g => {
+      g.strokeStyle = PAL.wetInk; g.lineWidth = 1;
+      for (const [x, y] of [[6, 9], [17, 20]]) { g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 4, y); g.moveTo(x, y); g.lineTo(x - 2, y - 5); g.moveTo(x, y); g.lineTo(x, y - 6); g.moveTo(x, y); g.lineTo(x + 2, y - 5); g.stroke(); }
+    }),
+    water: makePattern(32, PAL.water, g => {
+      g.strokeStyle = 'rgba(63,107,133,.45)'; g.lineWidth = 1;
+      for (const [x, y] of [[4, 10], [18, 26]]) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 3, y - 3, x + 6, y); g.quadraticCurveTo(x + 9, y + 3, x + 12, y); g.stroke(); }
+    }),
+    town: makePattern(10, PAL.town, g => { g.strokeStyle = 'rgba(138,96,56,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 10); g.lineTo(10, 0); g.stroke(); }),
+    farm: makePattern(16, PAL.farm, g => { g.fillStyle = 'rgba(138,110,60,.25)'; g.fillRect(3, 3, 1.5, 1.5); g.fillRect(11, 11, 1.5, 1.5); }),
+    rock: makePattern(20, PAL.rock, g => { g.strokeStyle = 'rgba(90,70,50,.4)'; g.beginPath(); g.moveTo(4, 14); g.lineTo(9, 6); g.lineTo(13, 14); g.stroke(); }),
+    grave: makePattern(18, PAL.grave, g => { g.strokeStyle = 'rgba(70,60,50,.5)'; g.beginPath(); g.moveTo(9, 4); g.lineTo(9, 13); g.moveTo(5, 7); g.lineTo(13, 7); g.stroke(); }),
+  };
+  PAT.quarry = PAT.rock; PAT.park = makePattern(28, PAL.park, g => { g.fillStyle = 'rgba(93,116,69,.35)'; g.beginPath(); g.arc(8, 9, 3, 0, 7); g.arc(21, 21, 3, 0, 7); g.fill(); });
+}
+
+const sx = x => (x - view.x) * view.s + W / 2;
+const sy = y => (y - view.y) * view.s + H / 2;
+function screenToXY(px, py) { return [(px - W / 2) / view.s + view.x, (py - H / 2) / view.s + view.y]; }
+
+function tracePath(arr, close) {
+  cx.moveTo(sx(arr[0]), sy(arr[1]));
+  const step = view.s < 0.02 ? 6 : view.s < 0.05 ? 4 : 2;   // skip points when zoomed far out
+  for (let i = step; i < arr.length; i += step) cx.lineTo(sx(arr[i]), sy(arr[i + 1]));
+  if (close) cx.closePath(); else cx.lineTo(sx(arr[arr.length - 2]), sy(arr[arr.length - 1]));
+}
+function visible(bb, pad = 0) {
+  const [x0, y0] = screenToXY(-pad, -pad), [x1, y1] = screenToXY(W + pad, H + pad);
+  return !(bb[2] < x0 || bb[0] > x1 || bb[3] < y0 || bb[1] > y1);
+}
+
+const AREA_ORDER = ['farm', 'park', 'forest', 'wetland', 'rock', 'quarry', 'grave', 'town', 'water'];
+const LINE_STYLE = {
+  stream: { w: 1.2, c: PAL.waterInk, minS: 0.05 },
+  river:  { w: 3.2, c: PAL.waterInk, minS: 0 },
+  track:  { w: 1, c: PAL.road, dash: [4, 4], minS: 0.08 },
+  local:  { w: 1.3, c: PAL.road, minS: 0.06 },
+  minor:  { w: 2.2, c: PAL.road, minS: 0.015 },
+  major:  { w: 3.4, c: PAL.road, minS: 0 },
+  rail:   { w: 1.6, c: '#3a2a1a', dash: [7, 3], minS: 0.02 },
+  cliff:  { w: 1.5, c: '#5a4630', dash: [2, 2], minS: 0.05 },
+};
+
+function drawMap() {
+  needDraw = false;
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  cx.fillStyle = PAT.paper; cx.fillRect(0, 0, W, H);
+  const chunks = [...CHUNKS.values()].filter(c => c.state === 'ok');
+
+  // land areas, lowest first
+  for (const kind of AREA_ORDER) {
+    cx.beginPath(); let any = false;
+    for (const c of chunks) for (const a of c.areas) {
+      if (a.k !== kind || !visible(a.bb)) continue;
+      if ((a.bb[2] - a.bb[0]) * view.s < 1.5) continue;
+      for (const r of a.rings) tracePath(r, true); any = true;
+    }
+    if (!any) continue;
+    cx.fillStyle = PAT[kind === 'wetland' ? 'wet' : kind] || PAL[kind]; cx.fill('evenodd');
+    if (kind === 'water' || kind === 'town' || kind === 'forest') {
+      cx.strokeStyle = kind === 'water' ? PAL.waterInk : kind === 'town' ? PAL.townInk : PAL.forestInk;
+      cx.lineWidth = kind === 'water' ? 1.4 : 0.8; cx.globalAlpha = kind === 'water' ? 1 : 0.5; cx.stroke(); cx.globalAlpha = 1;
+    }
+  }
+  // lines: rivers, rail, roads
+  cx.lineJoin = 'round'; cx.lineCap = 'round';
+  for (const k of ['stream', 'river', 'cliff', 'rail', 'track', 'local', 'minor', 'major']) {
+    const st = LINE_STYLE[k]; if (view.s < st.minS) continue;
+    cx.beginPath(); let any = false;
+    for (const c of chunks) for (const l of c.lines) { if (l.k !== k || !visible(l.bb, 10)) continue; tracePath(l.pts, false); any = true; }
+    if (!any) continue;
+    if (k === 'major' || k === 'minor') { cx.strokeStyle = '#f3e6c4'; cx.lineWidth = st.w + 2.4; cx.setLineDash([]); cx.stroke(); }
+    cx.strokeStyle = st.c; cx.lineWidth = st.w * clamp(view.s / 0.12, 0.7, 1.6); cx.setLineDash(st.dash || []); cx.stroke();
+  }
+  cx.setLineDash([]);
+
+  // uncharted / loading chunks get a faint wash
+  for (const [key, c] of CHUNKS) {
+    if (c.state === 'ok') continue;
+    const [s, w, n, e] = chunkBox(key); const [x0, y0] = toXY(n, w), [x1, y1] = toXY(s, e);
+    cx.fillStyle = c.state === 'err' ? 'rgba(120,40,30,.10)' : 'rgba(74,52,32,.07)';
+    cx.fillRect(sx(x0), sy(y0), (x1 - x0) * view.s, (y1 - y0) * view.s);
+  }
+
+  drawRoute();
+  // landmarks
+  hitIcons.length = 0;
+  const iconSize = clamp(view.s * 120, 14, 26);
+  if (view.s > 0.025) for (const c of chunks) for (const p of c.pois) {
+    const X = sx(p.x), Y = sy(p.y); if (X < -20 || Y < -20 || X > W + 20 || Y > H + 20) continue;
+    const major = /^(inn|dungeon|wonder|spring|lair|enclave)$/.test(p.role);
+    if (!major && view.s < 0.06) continue;
+    drawIcon(ROLES[p.role].icon, X, Y, iconSize, G.found[p.id]);
+    hitIcons.push({ p, X, Y, r: iconSize * 0.8 });
+    if (view.s > 0.25 && p.name) label(p.name, X, Y + iconSize * 0.9, 11, 'italic');
+  }
+  // town names
+  const seen = new Set();
+  for (const c of chunks) for (const t of c.towns) {
+    if (seen.has(t.name)) continue; seen.add(t.name);
+    const big = t.place === 'city' || t.place === 'town';
+    if (!big && view.s < 0.05) continue; if (t.place === 'hamlet' && view.s < 0.15) continue;
+    label(t.name, sx(t.x), sy(t.y), t.place === 'city' ? 20 : big ? 16 : 13, big ? 'bold' : '');
+  }
+  drawParty();
+  drawScale();
+}
+
+function label(text, x, y, size, style) {
+  cx.font = `${style} ${size}px Georgia, 'Times New Roman', serif`;
+  cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  cx.lineWidth = 3.5; cx.strokeStyle = 'rgba(236,220,180,.9)'; cx.strokeText(text, x, y);
+  cx.fillStyle = PAL.ink; cx.fillText(text, x, y);
+}
+
+const hitIcons = [];
+// Hand-drawn style icons for landmarks. found = already discovered (solid), else faded.
+function drawIcon(kind, x, y, s, found) {
+  cx.save(); cx.translate(x, y); cx.globalAlpha = found ? 1 : 0.75;
+  cx.fillStyle = '#f6ecd0'; cx.strokeStyle = PAL.ink; cx.lineWidth = 1.4;
+  cx.beginPath(); cx.arc(0, 0, s * 0.55, 0, Math.PI * 2); cx.fill(); cx.stroke();
+  const u = s / 20; cx.lineWidth = 1.5; cx.beginPath();
+  const red = '#a8322a', blue = '#3f6b85', green = '#4f6a3a';
+  switch (kind) {
+    case 'bed': cx.rect(-6 * u, -1 * u, 12 * u, 5 * u); cx.moveTo(-6 * u, -4 * u); cx.lineTo(-6 * u, 6 * u); cx.moveTo(6 * u, 4 * u); cx.lineTo(6 * u, 6 * u); cx.stroke(); cx.beginPath(); cx.arc(-3 * u, -3 * u, 1.8 * u, 0, 7); cx.fillStyle = red; cx.fill(); break;
+    case 'tent': cx.moveTo(-7 * u, 5 * u); cx.lineTo(0, -6 * u); cx.lineTo(7 * u, 5 * u); cx.closePath(); cx.moveTo(0, -6 * u); cx.lineTo(0, 5 * u); cx.stroke(); break;
+    case 'temple': cx.moveTo(-6 * u, -2 * u); cx.lineTo(0, -7 * u); cx.lineTo(6 * u, -2 * u); cx.moveTo(-5 * u, -2 * u); cx.lineTo(-5 * u, 6 * u); cx.moveTo(0, -2 * u); cx.lineTo(0, 6 * u); cx.moveTo(5 * u, -2 * u); cx.lineTo(5 * u, 6 * u); cx.moveTo(-7 * u, 6 * u); cx.lineTo(7 * u, 6 * u); cx.stroke(); break;
+    case 'tower': cx.rect(-3 * u, -3 * u, 6 * u, 10 * u); cx.moveTo(-4 * u, -3 * u); cx.lineTo(0, -9 * u); cx.lineTo(4 * u, -3 * u); cx.stroke(); cx.beginPath(); cx.arc(0, 1 * u, 1.4 * u, 0, 7); cx.fillStyle = blue; cx.fill(); break;
+    case 'mug': cx.rect(-5 * u, -5 * u, 8 * u, 11 * u); cx.moveTo(3 * u, -2 * u); cx.quadraticCurveTo(7 * u, -2 * u, 7 * u, 1 * u); cx.quadraticCurveTo(7 * u, 4 * u, 3 * u, 4 * u); cx.stroke(); break;
+    case 'anvil': cx.moveTo(-7 * u, -3 * u); cx.lineTo(6 * u, -3 * u); cx.lineTo(3 * u, 1 * u); cx.lineTo(3 * u, 5 * u); cx.lineTo(-3 * u, 5 * u); cx.lineTo(-3 * u, 1 * u); cx.closePath(); cx.fillStyle = PAL.ink; cx.fill(); break;
+    case 'coin': cx.arc(0, 0, 5.5 * u, 0, 7); cx.fillStyle = '#d9a93a'; cx.fill(); cx.stroke(); break;
+    case 'skull': cx.arc(0, -1 * u, 5 * u, 0, 7); cx.fillStyle = '#e8e0cc'; cx.fill(); cx.stroke(); cx.beginPath(); cx.arc(-2 * u, -1 * u, 1.4 * u, 0, 7); cx.arc(2 * u, -1 * u, 1.4 * u, 0, 7); cx.fillStyle = PAL.ink; cx.fill(); cx.fillRect(-2 * u, 4 * u, 4 * u, 2 * u); break;
+    case 'cave': cx.moveTo(-8 * u, 6 * u); cx.lineTo(-5 * u, -3 * u); cx.lineTo(0, -7 * u); cx.lineTo(5 * u, -3 * u); cx.lineTo(8 * u, 6 * u); cx.stroke(); cx.beginPath(); cx.moveTo(-3 * u, 6 * u); cx.quadraticCurveTo(0, -4 * u, 3 * u, 6 * u); cx.fillStyle = PAL.ink; cx.fill(); break;
+    case 'tree': cx.arc(0, -2 * u, 5 * u, 0, 7); cx.fillStyle = green; cx.fill(); cx.stroke(); cx.beginPath(); cx.moveTo(0, 3 * u); cx.lineTo(0, 7 * u); cx.stroke(); break;
+    case 'star': for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = (i % 2 ? 2.6 : 6.5) * u; cx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } cx.closePath(); cx.fillStyle = blue; cx.fill(); break;
+    case 'column': cx.moveTo(-6 * u, -6 * u); cx.lineTo(6 * u, -6 * u); cx.moveTo(-6 * u, 6 * u); cx.lineTo(6 * u, 6 * u); cx.moveTo(-3 * u, -6 * u); cx.lineTo(-3 * u, 6 * u); cx.moveTo(3 * u, -6 * u); cx.lineTo(3 * u, 2 * u); cx.stroke(); break;
+    case 'drop': cx.moveTo(0, -7 * u); cx.quadraticCurveTo(6 * u, 1 * u, 0, 6 * u); cx.quadraticCurveTo(-6 * u, 1 * u, 0, -7 * u); cx.fillStyle = blue; cx.fill(); break;
+    case 'peak': cx.moveTo(-8 * u, 6 * u); cx.lineTo(-2 * u, -6 * u); cx.lineTo(2 * u, 0); cx.lineTo(4 * u, -3 * u); cx.lineTo(8 * u, 6 * u); cx.closePath(); cx.fillStyle = '#8a6c4a'; cx.fill(); cx.stroke(); break;
+    case 'shield': cx.moveTo(-5 * u, -6 * u); cx.lineTo(5 * u, -6 * u); cx.lineTo(5 * u, 0); cx.quadraticCurveTo(5 * u, 5 * u, 0, 7 * u); cx.quadraticCurveTo(-5 * u, 5 * u, -5 * u, 0); cx.closePath(); cx.fillStyle = red; cx.fill(); cx.stroke(); break;
+    case 'chest': cx.rect(-6 * u, -3 * u, 12 * u, 8 * u); cx.moveTo(-6 * u, 0); cx.lineTo(6 * u, 0); cx.stroke(); cx.fillStyle = '#d9a93a'; cx.fillRect(-1 * u, -1 * u, 2 * u, 3 * u); break;
+    case 'harp': cx.moveTo(-4 * u, 6 * u); cx.lineTo(-4 * u, -6 * u); cx.quadraticCurveTo(5 * u, -6 * u, 5 * u, 6 * u); cx.closePath(); cx.moveTo(-1 * u, -4 * u); cx.lineTo(-1 * u, 6 * u); cx.moveTo(2 * u, -3 * u); cx.lineTo(2 * u, 6 * u); cx.stroke(); break;
+  }
+  cx.restore();
+}
+
+// Party banner and the travel route.
+function drawParty() {
+  const [x, y] = toXY(G.pos.lat, G.pos.lon), X = sx(x), Y = sy(y);
+  cx.save(); cx.translate(X, Y);
+  cx.fillStyle = 'rgba(0,0,0,.18)'; cx.beginPath(); cx.ellipse(0, 2, 9, 4, 0, 0, 7); cx.fill();
+  cx.strokeStyle = PAL.ink; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(0, 2); cx.lineTo(0, -26); cx.stroke();
+  cx.fillStyle = PAL.route; cx.beginPath(); cx.moveTo(1, -26); cx.lineTo(17, -21); cx.lineTo(1, -15); cx.closePath(); cx.fill(); cx.stroke();
+  cx.restore();
+}
+function drawRoute() {
+  if (!travel) return;
+  const [ax, ay] = toXY(G.pos.lat, G.pos.lon), [bx, by] = toXY(travel.to.lat, travel.to.lon);
+  cx.strokeStyle = PAL.route; cx.lineWidth = 2.5; cx.setLineDash([6, 6]);
+  cx.beginPath(); cx.moveTo(sx(ax), sy(ay)); cx.lineTo(sx(bx), sy(by)); cx.stroke(); cx.setLineDash([]);
+  const X = sx(bx), Y = sy(by); cx.lineWidth = 3; cx.beginPath(); cx.moveTo(X - 7, Y - 7); cx.lineTo(X + 7, Y + 7); cx.moveTo(X + 7, Y - 7); cx.lineTo(X - 7, Y + 7); cx.stroke();
+}
+function drawScale() {
+  const target = 110 / view.s, nice = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].find(n => n >= target * 0.6) || 50000;
+  const px = nice * view.s, x = 16, y = H - 92;
+  cx.strokeStyle = PAL.ink; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x, y - 5); cx.lineTo(x, y); cx.lineTo(x + px, y); cx.lineTo(x + px, y - 5); cx.stroke();
+  cx.font = "italic 12px Georgia, serif"; cx.textAlign = 'left'; cx.fillStyle = PAL.ink; cx.fillText(fmtDist(nice), x + 4, y - 9);
+}
+
+// Loads whatever chunks the screen shows, when not zoomed out too far.
+function loadVisible() {
+  if (view.s < 0.02) return;
+  const a = toLL(...screenToXY(0, 0)), b = toLL(...screenToXY(W, H));
+  ensureBox(b.lat, a.lon, a.lat, b.lon);
+}
+
+// ---------- 05-play: travel, encounters, landmarks, resting, defeat ----------
+
+let travel = null;          // { to:{lat,lon}, poi, walked } while the party is moving
+let paused = false;          // true while a card (encounter, landmark) is open
+let stepAcc = 0;             // metres walked since the last terrain check
+let here = { biome: 'town', lvl: 1 };
+
+const PACE = { road: 1.3, town: 1.2, wilds: 1, farm: 1, forest: 0.6, wetland: 0.45, water: 0.35, rock: 0.5, grave: 0.8, quarry: 0.7 };
+
+function areaLevel(lat, lon, biome) {
+  if (BIOMES[biome]?.safe) return 0;
+  const km = distM(G.origin, { lat, lon }) / 1000;
+  return clamp(1 + Math.floor(km / 6) + (BIOMES[biome]?.lvl || 0) + (isNight() ? 1 : 0), 1, 20);
+}
+function refreshHere() {
+  const b = terrainAt(G.pos.lat, G.pos.lon);
+  if (b) here = { biome: b, lvl: areaLevel(G.pos.lat, G.pos.lon, b) };
+  updateHud();
+}
+
+function startTravel(lat, lon, poi) {
+  if (G.hero.hp <= 0) return;
+  travel = { to: { lat, lon }, poi: poi || null };
+  view.follow = true; closeCard(); needDraw = true; updateHud();
+}
+function stopTravel() { travel = null; needDraw = true; updateHud(); }
+
+// Called every frame. dt in seconds.
+function tickTravel(dt) {
+  if (!travel || paused) return;
+  const [x, y] = toXY(G.pos.lat, G.pos.lon), [tx, ty] = toXY(travel.to.lat, travel.to.lon);
+  const left = Math.hypot(tx - x, ty - y);
+  const pace = PACE[here.biome] || 1;
+  const step = Math.min(left, clamp(60 / view.s, 30, 2500) * pace * dt);
+  // wait at the edge of uncharted land until its map data arrives
+  const nx = x + (tx - x) / (left || 1) * step, ny = y + (ty - y) / (left || 1) * step;
+  const nll = toLL(nx, ny), ck = CHUNKS.get(chunkKey(nll.lat, nll.lon));
+  if (!ck || ck.state === 'loading') { ensureChunk(chunkKey(nll.lat, nll.lon)); return; }
+  G.pos = nll; needDraw = true;
+  stepAcc += step;
+  if (stepAcc >= 100) {
+    const n = Math.floor(stepAcc / 100); stepAcc -= n * 100;
+    refreshHere(); discoverNear();
+    for (let i = 0; i < n && travel; i++) if (rollEncounter()) return;
+  }
+  if (left - step < 1) {
+    const poi = travel.poi; stopTravel(); refreshHere(); discoverNear(); save();
+    if (poi) openLandmark(poi);
+  }
+}
+
+function rollEncounter() {
+  const b = BIOMES[here.biome]; if (!b || b.safe) return false;
+  const chance = b.enc * (isNight() ? 1.5 : 1);
+  if (Math.random() * 100 >= chance) return false;
+  const table = MONSTERS[here.biome] || MONSTERS.wilds;
+  const lvl = here.lvl;
+  const ok = table.filter(m => m[1] <= lvl);
+  const [name, mlvl] = pick(ok.slice(-3));
+  const count = clamp(1 + Math.floor((lvl - mlvl) / 2) + (Math.random() < 0.4 ? 1 : 0), 1, 5);
+  openEncounter({ name, lvl, count });
+  return true;
+}
+
+// Prototype battle: one d20 roll for the party against the encounter's DC. Prototype 2 replaces this with auto-battle.
+function fight(enc) {
+  const h = G.hero, roll = rand(20), bonus = h.lvl + 2, dc = 8 + enc.lvl * 2 + (enc.count - 1);
+  const win = roll === 20 || (roll !== 1 && roll + bonus >= dc);
+  const lines = [`You roll ${roll} + ${bonus} = ${roll + bonus} vs DC ${dc}${roll === 20 ? ' (critical!)' : roll === 1 ? ' (fumble!)' : ''}.`];
+  if (win) {
+    const xp = 40 * enc.lvl * enc.count, gold = rand(6) * enc.lvl + enc.count;
+    const hurt = Math.max(0, rand(6) * enc.lvl - h.lvl - (roll >= dc + 5 ? 99 : 0));
+    h.hp = Math.max(1, h.hp - hurt); G.gold += gold; gainXP(xp);
+    lines.push(`Victory! ${hurt ? `You take ${hurt} damage. ` : 'Not a scratch. '}+${xp} XP, +${gold} gold.`);
+    logLine(`Beat ${enc.count > 1 ? enc.count + ' ' : ''}${enc.name} (Lv ${enc.lvl}).`);
+  } else {
+    const hurt = rand(8) * enc.lvl + 2; h.hp -= hurt;
+    lines.push(`Defeat. You take ${hurt} damage and fall back.`);
+    stopTravel();
+    if (h.hp <= 0) { save(); return { lines, wiped: true }; }
+    logLine(`Driven off by ${enc.name}.`);
+  }
+  save(); updateHud();
+  return { lines, win };
+}
+function flee(enc) {
+  const roll = rand(20), bonus = G.hero.lvl, dc = 10 + Math.floor(enc.lvl / 2);
+  if (roll + bonus >= dc) { stopTravel(); return { lines: [`You roll ${roll} + ${bonus} vs DC ${dc}. You slip away and stop to catch your breath.`], fled: true }; }
+  const r = fight(enc); r.lines.unshift(`You roll ${roll} + ${bonus} vs DC ${dc}. They cut you off. You have to fight!`); return r;
+}
+
+function defeatRespawn() {
+  const lost = Math.floor(G.gold * 0.2);
+  G.gold -= lost; G.hero.hp = G.hero.maxhp; G.pos = { lat: G.respawn.lat, lon: G.respawn.lon };
+  logLine(`Party fell. Woke at ${G.respawn.name}, ${lost} gold lost.`);
+  travel = null; view.follow = true; save(); refreshHere(); needDraw = true;
+  return lost;
+}
+
+function discoverNear() {
+  const [x, y] = toXY(G.pos.lat, G.pos.lon);
+  const ch = CHUNKS.get(chunkKey(G.pos.lat, G.pos.lon)); if (!ch || ch.state !== 'ok') return;
+  for (const p of ch.pois) {
+    if (G.found[p.id] || Math.hypot(p.x - x, p.y - y) > 250) continue;
+    G.found[p.id] = true; gainXP(25);
+    toast(`Discovered ${esc(p.name || ROLES[p.role].name)}: ${ROLES[p.role].name}. +25 XP`);
+  }
+}
+
+function innPrice(p) { return (INN_PRICE[p.sub] ?? 5) * Math.max(1, Math.ceil(G.hero.lvl / 2)); }
+function restAt(p) {
+  const price = innPrice(p);
+  if (G.gold < price) return `You need ${price} gold to stay here.`;
+  G.gold -= price; G.hero.hp = G.hero.maxhp;
+  G.respawn = { lat: p.lat, lon: p.lon, name: p.name || 'the inn' };
+  logLine(`Rested at ${p.name || 'an inn'} (${price} gold).`); save(); updateHud();
+  return `You rest well for ${price} gold. HP restored, and ${esc(p.name || 'this inn')} is your new respawn point.`;
+}
+function healAt(p) {
+  const price = 2 * G.hero.lvl;
+  if (G.hero.hp >= G.hero.maxhp) return 'You are already at full health.';
+  if (G.gold < price) return `The priests ask ${price} gold for healing.`;
+  G.gold -= price; G.hero.hp = G.hero.maxhp; save(); updateHud();
+  return `The priests heal your wounds for ${price} gold.`;
+}
+
+// ---------- 06-ui: screens, HUD, cards, touch input, main loop ----------
+
+const THAYER_BOX = [36.3, -91.8, 36.75, -91.3];
+let screen = 'title', regionNow = null, lastLoad = 0;
+
+function show(id) {
+  screen = id;
+  for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
+  if (id === 'game') { resize(); needDraw = true; }
+  if (id === 'title') renderTitle();
+}
+function toast(html) {
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = html;
+  $('#toasts').prepend(t); setTimeout(() => t.remove(), 4200);
+}
+
+// ---------- title ----------
+function renderTitle() {
+  $('#btnContinue').hidden = !load();
+  if (G) $('#btnContinue').textContent = `Continue: ${G.hero.name}, level ${G.hero.lvl} ${CLASSES.find(c => c.id === G.hero.cls).name}`;
+}
+
+// ---------- new journey: pick a starting city ----------
+async function doSearch(name, box) {
+  const list = $('#cityList'); list.innerHTML = '<p class="muted">Searching the map…</p>';
+  try {
+    const res = await searchPlaces(name, box);
+    if (!res.length) { list.innerHTML = '<p class="muted">No town by that name. Try the full name, like "Springfield".</p>'; return; }
+    list.innerHTML = res.map((r, i) => `<button class="row" data-i="${i}"><b>${esc(r.name)}</b><span>${esc(r.place)}${r.where ? ', ' + esc(r.where) : ''} · ${r.lat.toFixed(3)}, ${r.lon.toFixed(3)}</span></button>`).join('');
+    list.querySelectorAll('.row').forEach(b => b.onclick = () => chooseStart(res[+b.dataset.i]));
+  } catch (e) {
+    list.innerHTML = `<p class="err">Couldn't reach the map server (${esc(e.message)}). Check your internet connection and try again.</p>`;
+  }
+}
+
+let pendingStart = null;
+async function chooseStart(place) {
+  pendingStart = place;
+  show('create');
+  $('#createWhere').textContent = place.name;
+  $('#trainInfo').innerHTML = '<p class="muted">Scouting the area for trainers…</p>';
+  $('#classGrid').innerHTML = '';
+  let avail = ['fighter'], tr = { classes: ['fighter'], trades: [] }, names = [];
+  try {
+    const r = await regionScan(place.lat, place.lon);
+    tr = trainingFrom(r.f); names = r.names; avail = tr.classes.length ? tr.classes : ['fighter'];
+  } catch (e) {
+    $('#trainInfo').innerHTML = `<p class="err">Couldn't scout the area (${esc(e.message)}). Only Fighter is available for now.</p>`;
+  }
+  pendingStart.trainOk = avail;
+  if (!$('#trainInfo').querySelector('.err')) $('#trainInfo').innerHTML =
+    `<p>Trainers near <b>${esc(place.name)}</b>: ${avail.map(id => CLASSES.find(c => c.id === id).name).join(', ')}.</p>` +
+    (tr.trades.length ? `<p class="muted">Trades taught here: ${tr.trades.map(id => TRADES.find(t => t.id === id).name).join(', ')}.</p>` : '') +
+    (names.length ? `<p class="muted">Notable places: ${names.map(esc).join(', ')}.</p>` : '');
+  $('#classGrid').innerHTML = CLASSES.map(c => {
+    const ok = avail.includes(c.id);
+    return `<label class="opt${ok ? '' : ' off'}"><input type="radio" name="cls" value="${c.id}" ${ok ? '' : 'disabled'}><b>${c.name}</b><span>${ok ? c.role : 'No trainer here'}</span></label>`;
+  }).join('');
+  const first = $('#classGrid input:not([disabled])'); if (first) first.checked = true;
+}
+function renderRaces() {
+  $('#raceGrid').innerHTML = RACES.map((r, i) => `<label class="opt"><input type="radio" name="race" value="${r.id}" ${i ? '' : 'checked'}><b>${r.name}</b><span>${r.trait}</span></label>`).join('');
+}
+function beginJourney() {
+  const name = $('#heroName').value.trim() || 'Wanderer';
+  const race = document.querySelector('input[name=race]:checked')?.value || 'human';
+  const cls = document.querySelector('input[name=cls]:checked')?.value || 'fighter';
+  newGame(pendingStart, { name: name.slice(0, 24), race, cls, trainOk: pendingStart.trainOk });
+  enterGame();
+  toast(`${esc(name)} sets out from ${esc(pendingStart.name)}. Tap the map to travel.`);
+}
+
+// ---------- game ----------
+function enterGame() {
+  setOrigin(); CHUNKS.clear(); travel = null; paused = false; view.follow = true; view.s = 0.12;
+  const [x, y] = toXY(G.pos.lat, G.pos.lon); view.x = x; view.y = y;
+  show('game');
+  ensureChunk(chunkKey(G.pos.lat, G.pos.lon)).then(() => { refreshHere(); discoverNear(); });
+  loadVisible(); updateHud();
+}
+function updateHud() {
+  if (!G || screen !== 'game') return;
+  const h = G.hero, cls = CLASSES.find(c => c.id === h.cls).name, race = RACES.find(r => r.id === h.race).name;
+  $('#hudHero').textContent = `${h.name} · ${race} ${cls} ${h.lvl}`;
+  $('#hpBar').style.width = clamp(h.hp / h.maxhp * 100, 0, 100) + '%';
+  $('#hpText').textContent = `${Math.max(0, h.hp)}/${h.maxhp} HP`;
+  $('#gold').textContent = `${G.gold} gold`;
+  const b = BIOMES[here.biome] || BIOMES.wilds, hr = localHour();
+  $('#hudPlace').textContent = `${b.name}${b.safe ? ' · safe' : ' · danger Lv ' + here.lvl}`;
+  $('#hudTime').textContent = `${isNight() ? '☾' : '☀'} ${fmtHour(hr)}`;
+  $('#btnStop').hidden = !travel;
+}
+
+// ---------- cards (bottom sheet) ----------
+function openCard(html, onWire) {
+  paused = true; const c = $('#card'); c.innerHTML = html; c.hidden = false;
+  c.querySelectorAll('[data-close]').forEach(b => b.onclick = closeCard);
+  if (onWire) onWire(c);
+}
+function closeCard() { $('#card').hidden = true; paused = false; }
+
+function openTravelCard(lat, lon) {
+  const d = distM(G.pos, { lat, lon }), b = terrainAt(lat, lon);
+  openCard(`<h3>Travel ${fmtDist(d)}?</h3><p>${b ? 'Destination: ' + BIOMES[b].name + (BIOMES[b].safe ? '' : ', danger Lv ' + areaLevel(lat, lon, b)) : 'Destination: uncharted land'}.</p>
+    <div class="btns"><button class="pri" id="go">Travel</button><button data-close>Cancel</button></div>`,
+    c => c.querySelector('#go').onclick = () => startTravel(lat, lon));
+}
+function openLandmark(p) {
+  const role = ROLES[p.role], d = distM(G.pos, p), near = d < 300;
+  let acts = '';
+  if (near && p.role === 'inn') acts = `<button class="pri" id="rest">Rest (${innPrice(p)} gold)</button>`;
+  else if (near && p.role === 'temple') acts = `<button class="pri" id="heal">Healing (${2 * G.hero.lvl} gold)</button>`;
+  else if (!near) acts = `<button class="pri" id="go">Travel here (${fmtDist(d)})</button>`;
+  const soon = near && !/^(inn|temple)$/.test(p.role) ? '<p class="muted">Its services open in a later prototype.</p>' : '';
+  openCard(`<h3>${esc(p.name || role.name)}</h3><p class="tag">${role.name}${G.found[p.id] ? '' : ' · undiscovered'}</p><p>${role.desc}</p>${soon}<p class="out" id="out"></p>
+    <div class="btns">${acts}<button data-close>Close</button></div>`, c => {
+    const go = c.querySelector('#go'); if (go) go.onclick = () => startTravel(p.lat, p.lon, p);
+    const rest = c.querySelector('#rest'); if (rest) rest.onclick = () => { $('#out').innerHTML = restAt(p); rest.remove(); };
+    const heal = c.querySelector('#heal'); if (heal) heal.onclick = () => { $('#out').innerHTML = healAt(p); heal.remove(); };
+  });
+}
+function openEncounter(enc) {
+  const many = enc.count > 1 ? `${enc.count} ${enc.name}${/s$/.test(enc.name) ? '' : 's'}` : `A ${enc.name.toLowerCase()}`;
+  openCard(`<h3>Ambush!</h3><p>${esc(many)} (Lv ${enc.lvl}) ${enc.count > 1 ? 'emerge' : 'emerges'} from the ${esc(BIOMES[here.biome].name)}.</p>
+    <p class="out" id="out"></p><div class="btns" id="encBtns"><button class="pri" id="fight">Fight</button><button id="flee">Flee</button></div>`, c => {
+    const done = r => {
+      $('#out').innerHTML = r.lines.map(esc).join('<br>');
+      const btns = $('#encBtns');
+      if (r.wiped) { btns.innerHTML = '<button class="pri" id="wake">Your party falls…</button>'; btns.querySelector('#wake').onclick = () => { const lost = defeatRespawn(); closeCard(); toast(`You wake at ${esc(G.respawn.name)}. ${lost} gold lost.`); }; }
+      else { btns.innerHTML = `<button class="pri" id="on">${travel ? 'Continue' : 'OK'}</button>`; btns.querySelector('#on').onclick = closeCard; }
+      updateHud();
+    };
+    c.querySelector('#fight').onclick = () => done(fight(enc));
+    c.querySelector('#flee').onclick = () => done(flee(enc));
+  });
+}
+async function openRegion() {
+  openCard('<h3>This region</h3><p class="muted">Scouting for trainers…</p>');
+  try {
+    const r = await regionScan(G.pos.lat, G.pos.lon), tr = trainingFrom(r.f);
+    if ($('#card').hidden) return;
+    const b = BIOMES[here.biome];
+    openCard(`<h3>This region</h3><p><b>${b.name}</b>${b.safe ? ' (safe)' : `, danger Lv ${here.lvl}`}. ${b.desc}</p>
+      <p><b>Class trainers:</b> ${tr.classes.map(id => CLASSES.find(c => c.id === id).name).join(', ') || 'none'}</p>
+      <p><b>Trades:</b> ${tr.trades.map(id => TRADES.find(t => t.id === id).name).join(', ') || 'none'}</p>
+      ${r.names.length ? `<p class="muted">Notable places: ${r.names.map(esc).join(', ')}</p>` : ''}
+      <p class="muted">Multiclassing and trades open in a later prototype. ${isNight() ? 'Night: monsters are one level higher.' : ''}</p>
+      <div class="btns"><button data-close>Close</button></div>`);
+  } catch (e) { openCard(`<h3>This region</h3><p class="err">Couldn't scout the area (${esc(e.message)}).</p><div class="btns"><button data-close>Close</button></div>`); }
+}
+function openHero() {
+  const h = G.hero, next = XP_LEVELS[h.lvl] ?? null;
+  openCard(`<h3>${esc(h.name)}</h3><p>${RACES.find(r => r.id === h.race).name} ${CLASSES.find(c => c.id === h.cls).name}, level ${h.lvl}</p>
+    <p>${h.hp}/${h.maxhp} HP · ${G.gold} gold · ${h.xp}${next ? ' / ' + next : ''} XP</p>
+    <p class="muted">Respawn point: ${esc(G.respawn.name)}. Landmarks discovered: ${Object.keys(G.found).length}.</p>
+    <h4>Journal</h4><ul class="log">${G.log.slice(0, 12).map(l => `<li>${esc(l)}</li>`).join('') || '<li>Nothing yet.</li>'}</ul>
+    <div class="btns"><button data-close>Close</button></div>`);
+}
+
+// ---------- touch and mouse ----------
+const ptrs = new Map(); let gesture = null;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); gesture = gesture || { moved: false }; if (ptrs.size === 2) gesture.pinch = pinchInfo(); });
+cv.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (Math.hypot(p.x - p.x0, p.y - p.y0) > 8) gesture.moved = true;
+  if (ptrs.size === 1 && gesture.moved) { view.x -= dx / view.s; view.y -= dy / view.s; view.follow = false; needDraw = true; }
+  else if (ptrs.size === 2 && gesture.pinch) {
+    const now = pinchInfo(); zoomAt(now.cx, now.cy, now.d / gesture.pinch.d); gesture.pinch = now; view.follow = false;
+  }
+});
+function endPtr(e) {
+  if (!ptrs.has(e.pointerId)) return; const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+  if (!ptrs.size) { if (gesture && !gesture.moved && !gesture.pinch) tapAt(p.x, p.y); gesture = null; }
+  else if (gesture) gesture.pinch = ptrs.size === 2 ? pinchInfo() : null;
+}
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+function pinchInfo() { const [a, b] = [...ptrs.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; }
+function zoomAt(px, py, f) {
+  const r = cv.getBoundingClientRect(), [wx, wy] = screenToXY(px - r.left, py - r.top);
+  view.s = clamp(view.s * f, 0.008, 2.5);
+  view.x = wx - (px - r.left - W / 2) / view.s; view.y = wy - (py - r.top - H / 2) / view.s; needDraw = true;
+}
+function tapAt(px, py) {
+  if (paused && !$('#card').hidden) { closeCard(); return; }
+  const r = cv.getBoundingClientRect(), X = px - r.left, Y = py - r.top;
+  const hit = hitIcons.filter(h => Math.hypot(h.X - X, h.Y - Y) < h.r + 6).sort((a, b) => Math.hypot(a.X - X, a.Y - Y) - Math.hypot(b.X - X, b.Y - Y))[0];
+  if (hit) { openLandmark(hit.p); return; }
+  const ll = toLL(...screenToXY(X, Y));
+  openTravelCard(ll.lat, ll.lon);
+}
+
+// ---------- main loop ----------
+let lastT = performance.now();
+function frame(t) {
+  const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
+  if (screen === 'game' && G) {
+    tickTravel(dt);
+    if (view.follow) { const [x, y] = toXY(G.pos.lat, G.pos.lon); if (Math.abs(x - view.x) + Math.abs(y - view.y) > 0.5) { view.x = x; view.y = y; needDraw = true; } }
+    if (t - lastLoad > 600) { lastLoad = t; loadVisible(); }
+    if (needDraw) drawMap();
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- wiring ----------
+onChunkReady = () => { needDraw = true; if (G && screen === 'game') refreshHere(); };
+window.addEventListener('resize', () => { if (screen === 'game') resize(); });
+window.addEventListener('blur', save);
+setInterval(() => { if (screen === 'game') updateHud(); }, 30000);
+window.onBack = () => {
+  if (!$('#card').hidden) { closeCard(); return true; }
+  if (screen === 'game') { save(); show('title'); return true; }
+  if (screen === 'start' || screen === 'create') { show('title'); return true; }
+  return false;
+};
+
+$('#btnNew').onclick = () => { if (G && !confirmNew()) return; show('start'); $('#cityList').innerHTML = ''; };
+function confirmNew() { const b = $('#btnNew'); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = 'New journey'; return true; } b.dataset.sure = 1; b.textContent = 'Tap again: this replaces your saved hero'; return false; }
+$('#btnContinue').onclick = () => { if (load()) enterGame(); };
+$('#btnThayer').onclick = () => doSearch('Thayer', THAYER_BOX);
+$('#citySearch').onsubmit = e => { e.preventDefault(); doSearch($('#cityName').value); };
+$('#btnBegin').onclick = beginJourney;
+$('#btnBackStart').onclick = () => show('start');
+$('#btnBackTitle').onclick = () => show('title');
+$('#btnRegion').onclick = openRegion;
+$('#btnHero').onclick = openHero;
+$('#btnCenter').onclick = () => { view.follow = true; needDraw = true; };
+$('#btnMenu').onclick = () => { save(); show('title'); };
+$('#btnStop').onclick = () => { stopTravel(); save(); };
+$('#zoomIn').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, 1.5);
+$('#zoomOut').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, 1 / 1.5);
+
+// app updates (Android app only)
+if (window.RealmApp) {
+  const b = $('#btnUpdate'), n = $('#updNote'); b.hidden = false;
+  window.__updateStatus = st => {
+    window.__lastUpdate = st;
+    b.textContent = st.state === 'available' ? 'Install update ' + (st.latest || '') : 'Check for updates';
+    b.disabled = ['checking', 'downloading', 'installing'].includes(st.state);
+    n.textContent = { checking: 'Checking…', current: 'You have the newest version.', downloading: `Downloading… ${st.pct >= 0 ? st.pct + '%' : ''}`,
+      installing: 'Installing…', permission: 'Allow "Install unknown apps" for Realmwalk, then tap again.', error: 'Update failed: ' + (st.msg || ''),
+      idle: 'Version ' + (st.current || '') }[st.state] || '';
+  };
+  b.onclick = () => { const st = window.__lastUpdate || {}; if (st.state === 'available' || st.state === 'error') RealmApp.installUpdate(); else RealmApp.checkForUpdate(true); };
+  window.__updateStatus({ state: 'idle', current: RealmApp.version() });
+  setTimeout(() => RealmApp.checkForUpdate(false), 1500);
+}
+
+buildPatterns(); renderRaces(); show('title');
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>

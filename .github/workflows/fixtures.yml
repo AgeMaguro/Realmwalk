@@ -1,0 +1,35 @@
+# Records real OpenStreetMap answers for the Thayer test run into tools/fixtures/ (used by tools/smoke.py offline).
+# Runs when tools/record.txt changes (bump the number in it) or by hand.
+name: Record map test data
+
+on:
+  push:
+    branches: [main]
+    paths: ['tools/record.txt']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (pinned)
+      - name: Install Playwright
+        run: |
+          pip install playwright==1.48.0
+          python -m playwright install --with-deps chromium
+      - name: Run the smoke test against the real map server
+        env:
+          RECORD: '1'
+        run: |
+          python3 src/build.py
+          python3 -I tools/smoke.py "$PWD" "$PWD/tools/shots"
+      - name: Commit fixtures and screenshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add tools/fixtures tools/queries.json tools/shots
+          git diff --cached --quiet || git commit -m "Record map test data"
+          git pull --rebase --autostash origin main && git push origin HEAD:main

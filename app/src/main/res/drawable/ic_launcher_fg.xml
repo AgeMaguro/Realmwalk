@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- parchment map with a compass rose -->
+    <path android:fillColor="#E9D9B0" android:strokeColor="#5A3A1A" android:strokeWidth="2"
+        android:pathData="M30,32 L46,28 L62,32 L78,28 L78,76 L62,80 L46,76 L30,80 Z" />
+    <path android:strokeColor="#3F7A4A" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M34,44 l4,-6 l4,6 M40,50 l4,-6 l4,6 M34,56 l4,-6 l4,6" />
+    <path android:strokeColor="#3B6EA5" android:strokeWidth="2.5" android:fillColor="#00000000"
+        android:pathData="M50,78 C54,66 46,60 52,50 C58,40 52,34 56,30" />
+    <path android:fillColor="#B0302A" android:pathData="M66,40 L69,52 L66,50 L63,52 Z" />
+    <path android:fillColor="#5A3A1A" android:pathData="M66,64 L69,52 L66,54 L63,52 Z" />
+</vector>
