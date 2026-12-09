@@ -16,9 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (pinned)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install Playwright
         run: |
-          pip install playwright==1.48.0
+          pip install -q playwright
           python -m playwright install --with-deps chromium
       - name: Run the smoke test against the real map server
         env:
